@@ -501,7 +501,7 @@ table.metrics td { padding: 6px 4px; border-bottom: 1px dashed var(--line); }
   --glass-bg: rgba(10, 18, 22, .42); --glass-line: rgba(255,255,255,.18);
   --ink: var(--text); --ink-2: var(--text-2); --card: var(--surface); --sand: var(--bg); --foam: #eef2ef; --sea: var(--accent);
   --serif: "Instrument Serif", ui-serif, Georgia, serif;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--bg); color: var(--text);
 }
 :root[data-theme="dark"] {
@@ -565,8 +565,8 @@ h3 { color: var(--text-2); }
 .day-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 0 0 20px; font-family: var(--serif); font-weight: 400; font-size: clamp(1.9rem, 4vw, 2.6rem); letter-spacing: -.015em; line-height: 1.05; color: var(--text); }
 .day-title .cap { text-transform: none; }
 .day-title .cap::first-letter { text-transform: uppercase; }
-.day-year { font-family: Inter, sans-serif; font-size: .85rem; color: var(--muted); font-weight: 500; }
-.day-count { font-family: Inter, sans-serif; font-size: .78rem; font-weight: 600; color: var(--accent); background: var(--foam); padding: 3px 10px; border-radius: 999px; }
+.day-year { font-family: "Instrument Sans", sans-serif; font-size: .85rem; color: var(--muted); font-weight: 500; }
+.day-count { font-family: "Instrument Sans", sans-serif; font-size: .78rem; font-weight: 600; color: var(--accent); background: var(--foam); padding: 3px 10px; border-radius: 999px; }
 .session { background: transparent; border: 0; border-radius: 0; padding: 0; margin-bottom: 44px; gap: 12px; }
 .session + .session { padding-top: 28px; border-top: 1px solid var(--line); }
 .session + .session::before { display: none; }
