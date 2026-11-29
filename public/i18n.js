@@ -1,6 +1,7 @@
 // Textos de la interfaz. Español es la base; inglés y portugués listos para activar desde el perfil.
 export const dict = {
   es: {
+    confirm_del_note: '¿Eliminar esta nota?', confirm_del_comment: '¿Eliminar este comentario?',
     video_1: 'video',
     all: 'Todos', clear_filters: 'Quitar filtros', no_match: 'Ningún video coincide con los filtros.', sessions_n: 'sesiones',
     wave_dir: 'Ola', dir_left: 'Izquierda', dir_right: 'Derecha', frontside: 'frontside', backside: 'backside',
@@ -84,6 +85,7 @@ export const dict = {
     err_bad_username: 'Usuario inválido: usa letras, números, punto o guion.', err_short_password: 'La clave debe tener al menos 6 caracteres.', err_forbidden: 'No tienes permiso.',
   },
   en: {
+    confirm_del_note: 'Delete this note?', confirm_del_comment: 'Delete this comment?',
     video_1: 'video',
     all: 'All', clear_filters: 'Clear filters', no_match: 'No videos match the filters.', sessions_n: 'sessions',
     wave_dir: 'Wave', dir_left: 'Left', dir_right: 'Right', frontside: 'frontside', backside: 'backside',
@@ -162,6 +164,7 @@ export const dict = {
     err_bad_username: 'Invalid username: use letters, numbers, dot or dash.', err_short_password: 'Password must be at least 6 characters.', err_forbidden: 'Not allowed.',
   },
   pt: {
+    confirm_del_note: 'Excluir esta nota?', confirm_del_comment: 'Excluir este comentário?',
     video_1: 'vídeo',
     all: 'Todos', clear_filters: 'Limpar filtros', no_match: 'Nenhum vídeo corresponde aos filtros.', sessions_n: 'sessões',
     wave_dir: 'Onda', dir_left: 'Esquerda', dir_right: 'Direita', frontside: 'frontside', backside: 'backside',

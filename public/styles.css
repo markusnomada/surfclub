@@ -481,3 +481,13 @@ table.metrics td { padding: 6px 4px; border-bottom: 1px dashed var(--line); }
 .speed-bar .chip { padding: 4px 10px; }
 .sb-sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 @media (max-width: 860px) { .postit.mini { width: calc(50% - 8px); } .session { padding: 12px; } }
+
+/* editar / eliminar notas y comentarios */
+.item-actions { display: inline-flex; gap: 2px; margin-left: auto; }
+.chead .item-actions { margin-left: auto; }
+.item-actions .icon-btn { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--ink-2); opacity: .55; }
+.item-actions .icon-btn:hover, .item-actions .icon-btn:focus-visible { opacity: 1; background: rgba(14,42,51,.08); }
+.item-actions .icon-btn.del:hover { color: var(--coral); background: #fbe9e3; }
+.inline-edit { display: grid; gap: 6px; }
+.inline-edit textarea { background: rgba(255,255,255,.7); }
+.postit.mini .pi-foot { margin-top: auto; }

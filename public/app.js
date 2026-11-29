@@ -269,7 +269,7 @@ function sessionConditions(list) {
     forecastTable(c, (v0.recorded_at || '').slice(11, 16), v0.spot_id, onSave ? { onSave } : {}));
 }
 
-function sessionPostits(ordered) {
+function sessionPostits(ordered, rerender) {
   const all = ordered.flatMap((v, i) => (v.postits || []).map((c) => ({ ...c, num: i + 1 })));
   if (!all.length) return null;
   return h('div', { class: 'collage' }, all.map((c) => {
@@ -278,7 +278,11 @@ function sessionPostits(ordered) {
       h('span', { class: 'pi-num' }, c.num),
       c.kind === 'rec' ? h('div', { class: 'pi-head' }, avatar(c, 22), h('small', {}, c.author_name)) : null,
       h('p', {}, c.body.length > 140 ? c.body.slice(0, 140) + '…' : c.body),
-      c.at_seconds != null ? h('span', { class: 'ts' }, '▶ ', fmtSec(c.at_seconds)) : null);
+      h('div', { class: 'pi-foot' }, c.at_seconds != null ? h('span', { class: 'ts' }, '▶ ', fmtSec(c.at_seconds)) : h('span'),
+        itemActions(c, { canDelete: c.author_email === S.me.email || canEditV(ordered[c.num - 1]), onDelete: async () => {
+          await api('comments/' + c.id, { method: 'DELETE' });
+          const v = ordered[c.num - 1]; v.postits = v.postits.filter((x) => x.id !== c.id); if (rerender) rerender();
+        } })));
   }));
 }
 
@@ -299,7 +303,7 @@ function sessionBlock(list, rerender) {
           ` · ${list.length} ${t(list.length === 1 ? 'video_1' : 'videos_n')}`))),
     sessionConditions(list),
     h('div', { class: 'cards' }, ordered.map((v, i) => videoCard(v, i + 1, rerender))),
-    sessionPostits(ordered));
+    sessionPostits(ordered, rerender));
 }
 
 async function viewTimeline() {
@@ -790,14 +794,35 @@ function viewUpload() {
 
 // ================= detalle =================
 let seekPlayer = () => {};
+const TRASH = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>';
+const PENCIL = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+// botones editar / eliminar para notas, recomendaciones y comentarios
+function itemActions(c, { canEdit, canDelete, onEdit, onDelete }) {
+  if (!canEdit && !canDelete) return null;
+  return h('span', { class: 'item-actions' },
+    canEdit ? h('button', { class: 'icon-btn', title: t('edit'), 'aria-label': t('edit'), html: PENCIL, onclick: (e) => { e.preventDefault(); e.stopPropagation(); onEdit(); } }) : null,
+    canDelete ? h('button', { class: 'icon-btn del', title: t('delete'), 'aria-label': t('delete'), html: TRASH, onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (confirm(t(c.kind === 'general' ? 'confirm_del_comment' : 'confirm_del_note'))) onDelete(); } }) : null);
+}
+// edición en el lugar: reemplaza el texto por un cuadro con Guardar/Cancelar
+function inlineEdit(pEl, c, onSaved) {
+  const ta = h('textarea', { rows: 3, value: c.body });
+  const box = h('div', { class: 'inline-edit' }, ta, h('div', { class: 'pi-foot' },
+    h('button', { class: 'link-btn', onclick: () => box.replaceWith(pEl) }, t('cancel')),
+    h('button', { class: 'btn small', onclick: async () => {
+      const body = ta.value.trim(); if (!body) return;
+      await api('comments/' + c.id, { method: 'PATCH', body: { body } }); c.body = body; pEl.textContent = body; box.replaceWith(pEl); onSaved && onSaved();
+    } }, t('save'))));
+  pEl.replaceWith(box); ta.focus();
+}
 function postit(c, canDelete, onDelete) {
   const rot = ((c.id.charCodeAt(0) + c.id.charCodeAt(1)) % 5) - 2;
+  const p = h('p', {}, c.body);
   return h('div', { class: `postit ${c.kind}`, style: `--r:${rot * 0.6}deg` },
     c.kind === 'rec' ? h('div', { class: 'pi-head' }, avatar(c, 26), h('div', {}, h('strong', {}, c.author_name), h('small', {}, t('recommendation')))) : null,
-    h('p', {}, c.body),
+    p,
     h('div', { class: 'pi-foot' },
       c.at_seconds != null ? h('button', { class: 'ts', onclick: () => seekPlayer(c.at_seconds) }, '▶ ', fmtSec(c.at_seconds)) : h('span'),
-      canDelete ? h('button', { class: 'icon-btn', title: t('delete'), onclick: onDelete }, '✕') : null));
+      itemActions(c, { canEdit: c.author_email === S.me.email, canDelete, onEdit: () => inlineEdit(p, c), onDelete })));
 }
 
 async function viewDetail(id, startAt = null) {
@@ -840,7 +865,7 @@ async function viewDetail(id, startAt = null) {
           v.can_edit ? h('button', { class: 'chip note-btn', onclick: () => { composer = 'note'; renderPostits(); } }, '+ ', t('add_note')) : null,
           v.can_interact && !v.can_edit ? h('button', { class: 'chip rec-btn', onclick: () => { composer = 'rec'; renderPostits(); } }, '+ ', t('recommend')) : null)),
       h('div', { class: 'postits' },
-        v.notes ? h('div', { class: 'postit note', style: '--r:-1deg' }, h('p', {}, v.notes)) : null,
+        v.notes ? h('div', { class: 'postit note', style: '--r:-1deg' }, h('p', {}, v.notes), v.can_edit ? h('div', { class: 'pi-foot' }, h('span'), itemActions({ kind: 'note' }, { canDelete: true, onDelete: async () => { await api('videos/' + v.id, { method: 'PATCH', body: { clear_notes: true } }); v.notes = null; renderPostits(); } })) : null) : null,
         notes.map((c) => postit(c, canDel(c), delComment(c))),
         composer ? h('form', { class: `postit ${composer} composing`, onsubmit: async (e) => {
           e.preventDefault(); const body = ta.value.trim(); if (!body) return;
@@ -871,13 +896,13 @@ async function viewDetail(id, startAt = null) {
     const ta = h('textarea', { rows: 1, placeholder: t('comment_placeholder'), oninput: (e) => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; } });
     commentsEl.replaceChildren(
       h('h3', {}, t('comments'), list.length ? ` (${list.length})` : ''),
-      h('ul', { class: 'feed' }, list.map((c) => h('li', {},
+      h('ul', { class: 'feed' }, list.map((c) => { const p = h('p', {}, c.body); return h('li', {},
         avatar(c, 34),
         h('div', { class: 'bubble' },
           h('div', { class: 'chead' }, h('strong', {}, c.author_name), h('span', { class: 'muted small' }, ago(c.created_at)),
-            c.at_seconds != null ? h('button', { class: 'ts', onclick: () => seekPlayer(c.at_seconds) }, '▶ ', fmtSec(c.at_seconds)) : null),
-          h('p', {}, c.body)),
-        canDel(c) ? h('button', { class: 'icon-btn', title: t('delete'), onclick: delComment(c) }, '✕') : null))),
+            c.at_seconds != null ? h('button', { class: 'ts', onclick: () => seekPlayer(c.at_seconds) }, '▶ ', fmtSec(c.at_seconds)) : null,
+            itemActions(c, { canEdit: c.author_email === S.me.email, canDelete: canDel(c), onEdit: () => inlineEdit(p, c), onDelete: delComment(c) })),
+          p)); })),
       !list.length ? h('p', { class: 'muted small' }, t('no_comments')) : null,
       v.can_interact ? h('form', { class: 'composer', onsubmit: async (e) => { e.preventDefault(); const b = ta.value.trim(); if (b) await addComment('general', b, null); } },
         avatar(S.me, 34), ta, h('button', { class: 'btn small' }, t('send'))) : null);

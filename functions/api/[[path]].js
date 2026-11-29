@@ -505,6 +505,7 @@ export async function onRequest(context) {
         const raw = await request.json();
         const b = cleanVideoInput(raw);
         if (raw.status === 'ready') b.status = 'ready';
+        if (raw.clear_notes) b.notes = null;
         for (const k of ['original_key', 'preview_key', 'poster_key']) if (raw[k] && String(raw[k]).startsWith(`videos/${id}/`)) b[k] = raw[k];
         const keys = Object.keys(b);
         if (keys.length) await env.DB.prepare(`UPDATE videos SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...Object.values(b), id).run();
@@ -529,6 +530,15 @@ export async function onRequest(context) {
       }
     }
 
+    if ((m = /^comments\/([a-f0-9]{16})$/.exec(path)) && method === 'PATCH') {
+      const c = await env.DB.prepare('SELECT author_email FROM comments WHERE id = ?').bind(m[1]).first();
+      if (!c) return err('not_found', 404);
+      if (c.author_email !== me.email) return err('forbidden', 403);
+      const body = String((await request.json()).body || '').trim().slice(0, 4000);
+      if (!body) return err('empty');
+      await env.DB.prepare('UPDATE comments SET body = ? WHERE id = ?').bind(body, m[1]).run();
+      return json({ ok: true });
+    }
     if ((m = /^comments\/([a-f0-9]{16})$/.exec(path)) && method === 'DELETE') {
       const c = await env.DB.prepare('SELECT c.*, v.uploader_email, v.surfer_email FROM comments c JOIN videos v ON v.id = c.video_id WHERE c.id = ?').bind(m[1]).first();
       if (!c) return err('not_found', 404);
