@@ -106,7 +106,11 @@ function pickMime() {
   return opts.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
 }
 
-export async function makePreview(src, start, seconds = 4, width = 480) {
+export async function makePreview(src, start, seconds = 4, width = 480, onProgress) {
+  if (window.VideoEncoder && window.VideoFrame) {
+    try { return await encodePreview(src, start, seconds, width, onProgress); }
+    catch (e) { console.warn('WebCodecs no disponible, uso MediaRecorder', e); }
+  }
   for (let attempt = 0; attempt < 3; attempt++) {
     const r = await recordPreview(src, start, seconds, width);
     if (r.frames >= seconds * 8) return r; // al menos ~8 cuadros por segundo
@@ -115,7 +119,46 @@ export async function makePreview(src, start, seconds = 4, width = 480) {
   throw new Error('No se pudo generar el clip en loop. Deja la pestaña abierta y en primer plano mientras se sube.');
 }
 
-// Graba el clip en tiempo real. Si la pestaña pasa a segundo plano, pausa video y grabación
+// Clip cuadro a cuadro con WebCodecs + mp4-muxer: más rápido que tiempo real y funciona
+// aunque la pestaña quede en segundo plano.
+let muxerLib = null;
+async function encodePreview(src, start, seconds, width, onProgress) {
+  muxerLib = muxerLib || (await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm'));
+  const { Muxer, ArrayBufferTarget } = muxerLib;
+  const v = await loadVideo(src);
+  const W = Math.round(width / 2) * 2, H = Math.round(((v.videoHeight / v.videoWidth) * W) / 2) * 2;
+  const s = Math.max(0, Math.min(start, v.duration - 0.2));
+  const len = Math.max(0.5, Math.min(seconds, v.duration - s));
+  const fps = 15, n = Math.max(2, Math.round(len * fps));
+  const config = { codec: 'avc1.42001f', width: W, height: H, bitrate: 900_000, framerate: fps };
+  if (!(await VideoEncoder.isConfigSupported(config)).supported) throw new Error('codec');
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({ target, video: { codec: 'avc', width: W, height: H }, fastStart: 'in-memory' });
+  let encErr = null;
+  const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => (encErr = e) });
+  enc.configure(config);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  for (let i = 0; i < n; i++) {
+    await seek(v, s + i / fps);
+    ctx.drawImage(v, 0, 0, W, H);
+    const frame = new VideoFrame(c, { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) });
+    enc.encode(frame, { keyFrame: i % 30 === 0 });
+    frame.close();
+    if (encErr) throw encErr;
+    onProgress && onProgress((i + 1) / n);
+  }
+  await enc.flush(); enc.close(); muxer.finalize();
+  // poster a 960 px desde el medio del clip
+  const pc = document.createElement('canvas'); pc.width = 960; pc.height = Math.round((v.videoHeight / v.videoWidth) * 960);
+  await seek(v, s + len / 2);
+  pc.getContext('2d').drawImage(v, 0, 0, pc.width, pc.height);
+  const poster = await new Promise((r) => pc.toBlob(r, 'image/jpeg', 0.8));
+  v.removeAttribute('src'); v.load();
+  return { preview: new Blob([target.buffer], { type: 'video/mp4' }), ext: 'mp4', poster, frames: n };
+}
+
+// Respaldo: graba el clip en tiempo real. Si la pestaña pasa a segundo plano, pausa video y grabación
 // (el navegador deja de dibujar) y los reanuda al volver, para no cortar el clip.
 async function recordPreview(src, start, seconds, width) {
   const v = await loadVideo(src);
@@ -162,27 +205,34 @@ async function recordPreview(src, start, seconds, width) {
 }
 
 // ---------- subida por partes a R2 a través de la API ----------
-export async function uploadMultipart(api, key, file, onProgress) {
-  const PART = 16 * 1024 * 1024;
+export async function uploadMultipart(api, key, file, onProgress, { partSize = 8 * 1024 * 1024, parallel = 3 } = {}) {
   const { uploadId } = await api('upload/create', { method: 'POST', body: { key, contentType: file.type || 'video/mp4' } });
-  const parts = [];
-  const total = Math.ceil(file.size / PART) || 1;
-  try {
-    for (let i = 0; i < total; i++) {
-      const blob = file.slice(i * PART, Math.min(file.size, (i + 1) * PART));
-      let attempt = 0, res;
-      while (true) {
-        try {
-          res = await api(`upload/part?key=${encodeURIComponent(key)}&uploadId=${encodeURIComponent(uploadId)}&part=${i + 1}`, { method: 'PUT', raw: blob });
-          break;
-        } catch (e) {
-          if (++attempt >= 3) throw e;
-          await new Promise((r) => setTimeout(r, 1500 * attempt));
-        }
+  const total = Math.ceil(file.size / partSize) || 1;
+  const parts = new Array(total);
+  const loaded = new Array(total).fill(0);
+  const report = () => onProgress && onProgress(loaded.reduce((a, b) => a + b, 0) / file.size);
+  // XHR para tener progreso dentro de cada parte
+  const putPart = (i) => new Promise((resolve, reject) => {
+    const blob = file.slice(i * partSize, Math.min(file.size, (i + 1) * partSize));
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', `/api/upload/part?key=${encodeURIComponent(key)}&uploadId=${encodeURIComponent(uploadId)}&part=${i + 1}`);
+    xhr.upload.onprogress = (e) => { loaded[i] = e.loaded; report(); };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve(JSON.parse(xhr.responseText)) : reject(new Error('HTTP ' + xhr.status)));
+    xhr.onerror = () => reject(new Error('red'));
+    xhr.send(blob);
+  });
+  let next = 0;
+  const worker = async () => {
+    while (next < total) {
+      const i = next++;
+      for (let attempt = 1; ; attempt++) {
+        try { const r = await putPart(i); parts[i] = { partNumber: r.partNumber, etag: r.etag }; loaded[i] = Math.min(partSize, file.size - i * partSize); report(); break; }
+        catch (e) { loaded[i] = 0; if (attempt >= 4) throw e; await new Promise((r) => setTimeout(r, 1500 * attempt)); }
       }
-      parts.push({ partNumber: res.partNumber, etag: res.etag });
-      onProgress && onProgress((i + 1) / total);
     }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(parallel, total) }, worker));
     return api('upload/complete', { method: 'POST', body: { key, uploadId, parts } });
   } catch (e) {
     api('upload/abort', { method: 'POST', body: { key, uploadId } }).catch(() => {});

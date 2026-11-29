@@ -435,3 +435,5 @@ table.metrics td { padding: 6px 4px; border-bottom: 1px dashed var(--line); }
 .forgot { display: grid; gap: 8px; }
 @media (max-width: 520px) { .notif-panel { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; } }
 .ni-link { display: block; margin-top: 4px; }
+.up-prog { display: grid; gap: 4px; }
+.up-prog progress { margin: 0; }

@@ -560,12 +560,13 @@ function viewUpload() {
         h('div', { class: 'qactions' },
           h('button', { type: 'button', class: 'link-btn', onclick: () => { noteOpen = !noteOpen; noteBox.hidden = !noteOpen; it.draw(); if (noteOpen) noteBox.focus(); } }, noteOpen ? t('hide_note') : '+ ' + t('add_note')),
 ),
-        it.status === 'uploading' ? h('progress', { max: 1, value: it.progress || 0 }) : null,
+        it.status === 'uploading' ? h('div', { class: 'up-prog' }, h('progress', { max: 1, value: it.progress || 0 }),
+          h('span', { class: 'small muted' }, it.step || '', it.progress ? ` · ${Math.round(it.progress * 100)}%` : '', it.speed ? ` · ${it.speed.toFixed(1)} MB/s` : '', it.eta != null && it.eta > 1 ? ` · ${t('eta').replace('{s}', fmtSec(it.eta))}` : '')) : null,
         it.status === 'done' ? h('p', { class: 'ok small' }, '✓ ', t('up_done_one')) : null,
         it.status === 'error' ? h('p', { class: 'err small' }, t('up_error'), ': ', it.error) : null);
       removeBtn.hidden = it.status === 'uploading' || it.status === 'done';
     };
-    it.range = loopRange(player, it.loop);
+    it.range = loopRange(player, it.loop, () => { clearTimeout(it.pvTimer); it.pvTimer = setTimeout(() => it.status === 'ready' && preparePreview(it), 800); });
     el.append(h('div', { class: 'qmedia' }, player, it.range), h('div', { class: 'qbody' },
       h('div', { class: 'qhead' }, h('strong', { class: 'fname', title: it.file.name }, it.file.name), removeBtn),
       timeLine,
@@ -610,6 +611,18 @@ function viewUpload() {
     } catch (e) { console.warn(e); }
     if (it.player) it.player.currentTime = it.loop.start;
     it.status = 'ready'; it.draw(); refreshBtn();
+    preparePreview(it);
+  }
+  // el clip se prepara en segundo plano mientras completas los datos; si mueves el tramo, se rehace
+  function preparePreview(it) {
+    const key = `${it.loop.start}-${it.loop.end}`;
+    if (it.pvKey === key && it.pvPromise) return it.pvPromise;
+    it.pvKey = key;
+    const p = (async () => { await (window.__pvQueue || Promise.resolve()); return makePreview(it.url, it.loop.start, it.loop.end - it.loop.start); })();
+    window.__pvQueue = p.catch(() => {});
+    it.pvPromise = p;
+    p.catch(() => {});
+    return p;
   }
 
   async function uploadOne(it) {
@@ -620,24 +633,42 @@ function viewUpload() {
       ...(it.meta || {}), subject_ratio: it.ratio ?? null, flags: it.flags, highlight_at: it.loop.start, loop_end: it.loop.end };
     const res = await fetch('/api/videos', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ext': ext }, body: JSON.stringify(body) });
     const { id, keys, error } = await res.json(); if (!id) throw new Error(error || res.status);
-    const pv = await makePreview(it.url, it.loop.start, it.loop.end - it.loop.start);
+    it.step = t('step_clip'); it.draw();
+    const pv = await preparePreview(it);
     const previewKey = `videos/${id}/preview.${pv.ext}`;
     await api(`upload/put?key=${encodeURIComponent(previewKey)}`, { method: 'PUT', raw: pv.preview });
     await api(`upload/put?key=${encodeURIComponent(keys.poster)}`, { method: 'PUT', raw: pv.poster });
-    await uploadMultipart(api, keys.original, it.file, (p) => { it.progress = p; it.draw(); });
+    it.step = t('step_upload'); it.t0 = Date.now();
+    await uploadMultipart(api, keys.original, it.file, (p) => {
+      it.progress = p;
+      const secs = (Date.now() - it.t0) / 1000, mb = (p * it.file.size) / 1e6;
+      it.speed = secs > 1 ? mb / secs : null;
+      it.eta = it.speed ? ((it.file.size / 1e6) - mb) / it.speed : null;
+      it.draw(); overall();
+    });
     await api('videos/' + id, { method: 'PATCH', body: { status: 'ready', original_key: keys.original, preview_key: previewKey, poster_key: keys.poster } });
     it.status = 'done'; it.draw();
   }
 
+  const overall = () => {
+    const todo = items.filter((i) => i.status !== 'ready');
+    const tot = items.reduce((a, i) => a + i.file.size, 0);
+    const done = items.reduce((a, i) => a + (i.status === 'done' ? i.file.size : i.status === 'uploading' ? (i.progress || 0) * i.file.size : 0), 0);
+    const sp = items.find((i) => i.status === 'uploading')?.speed;
+    status.textContent = `${t('up_uploading')} ${(done / 1e6).toFixed(0)} / ${(tot / 1e6).toFixed(0)} MB` + (sp ? ` · ${t('eta').replace('{s}', fmtSec((tot - done) / 1e6 / sp))}` : '') + ` · ${t('keep_tab')}`;
+    return todo;
+  };
   uploadBtn.onclick = async () => {
     busy = true; refreshBtn();
+    let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
     store.set('sc_last_spot', shared.spot_id); store.set('sc_last_board', shared.board_id);
     const todo = items.filter((i) => i.status === 'ready' || i.status === 'error');
     for (const [k, it] of todo.entries()) {
-      status.textContent = `${t('up_uploading')} ${k + 1}/${todo.length}… ${t('keep_tab')}`;
+      overall();
       try { await uploadOne(it); } catch (e) { console.error(e); it.status = 'error'; it.error = e.message; it.draw(); }
     }
     busy = false; S.videos = null;
+    try { await lock?.release(); } catch {}
     const allDone = items.every((i) => i.status === 'done');
     status.textContent = allDone ? t('up_done') : '';
     refreshBtn();

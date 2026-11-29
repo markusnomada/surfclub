@@ -1,6 +1,7 @@
 // Textos de la interfaz. Español es la base; inglés y portugués listos para activar desde el perfil.
 export const dict = {
   es: {
+    step_clip: 'Preparando clip', step_upload: 'Subiendo', eta: 'faltan {s}',
     notifications: 'Notificaciones', no_notifications: 'No tienes notificaciones.', invite_now: 'Invitar',
     n_reset_request: 'pidió recuperar su clave.', reset_create_link: 'Crear enlace de nueva clave', n_invite_accepted: 'aceptó tu invitación y ya está en el club.', n_invites_granted: '{by} te dio {n} invitaciones para sumar gente al club.', n_invites_left: 'Tienes {n} invitaciones para compartir',
     forgot_send: 'Avisar al administrador', forgot_sent: 'Listo. El administrador recibió tu pedido y te enviará un enlace para crear una clave nueva.',
@@ -21,7 +22,7 @@ export const dict = {
     ob4_title: 'Mejora con tus amigos', ob4_body: 'Deja notas en tus videos y recibe recomendaciones como post-its, comentarios y me gusta. Tú decides quién ve tus videos y quién puede comentar.',
     ob5_title: 'Completa tu perfil', ob5_body: 'Agrega tu foto y tus tablas con sus medidas. Así cada video queda con la tabla que usaste y puedes comparar tu evolución.',
     loop_label: 'Loop:', loop_start: 'Inicio del loop', loop_end: 'Fin del loop', loop_test: 'Probar', loop_stop: 'Detener', save_loop: 'Guardar loop',
-    regen: 'Editar loop', regen_help: 'Arrastra las dos manillas para elegir el inicio y el fin del clip (entre 1 y 10 segundos).', regen_working: 'Generando…', regen_done: 'Loop actualizado', keep_tab: 'Deja esta pestaña abierta y visible hasta terminar.',
+    regen: 'Editar loop', regen_help: 'Arrastra las dos manillas para elegir el inicio y el fin del clip (entre 1 y 10 segundos).', regen_working: 'Generando…', regen_done: 'Loop actualizado', keep_tab: 'No cierres esta pestaña ni suspendas el equipo.',
     b_brand: 'Marca', b_model: 'Modelo', b_length: 'Largo', b_width: 'Ancho', b_thickness: 'Grosor', b_volume: 'Volumen (L)', b_construction: 'Composición', b_name: 'Nombre visible', b_details: 'Otros detalles', b_details_ph: 'Quillas, rocker, shaper…',
     b_need_one: 'Completa al menos marca, modelo o largo.', b_no_specs: 'Sin ficha técnica',
     my_body: 'Mis datos', my_body_help: 'Altura, peso y edad con fecha, para ver tu evolución. Solo tú los ves.', m_recorded_on: 'Fecha', m_height_cm: 'Altura (cm)', m_weight_kg: 'Peso (kg)', m_age: 'Edad', m_none: 'Aún no registras datos.',
@@ -77,6 +78,7 @@ export const dict = {
     err_bad_username: 'Usuario inválido: usa letras, números, punto o guion.', err_short_password: 'La clave debe tener al menos 6 caracteres.', err_forbidden: 'No tienes permiso.',
   },
   en: {
+    step_clip: 'Preparing clip', step_upload: 'Uploading', eta: '{s} left',
     notifications: 'Notifications', no_notifications: 'No notifications.', invite_now: 'Invite',
     n_reset_request: 'asked to recover their password.', reset_create_link: 'Create new-password link', n_invite_accepted: 'accepted your invite and joined the club.', n_invites_granted: '{by} gave you {n} invites to bring people into the club.', n_invites_left: 'You have {n} invites to share',
     forgot_send: 'Notify the admin', forgot_sent: 'Done. The admin got your request and will send you a link to create a new password.',
@@ -97,7 +99,7 @@ export const dict = {
     ob4_title: 'Improve with your friends', ob4_body: 'Leave notes on your videos and get recommendations as post-its, comments and likes. You decide who sees your videos and who can comment.',
     ob5_title: 'Complete your profile', ob5_body: 'Add your photo and your boards with their specs. Each video keeps the board you rode so you can compare your progress.',
     loop_label: 'Loop:', loop_start: 'Loop start', loop_end: 'Loop end', loop_test: 'Preview', loop_stop: 'Stop', save_loop: 'Save loop',
-    regen: 'Edit loop', regen_help: 'Drag both handles to choose where the clip starts and ends (1 to 10 seconds).', regen_working: 'Generating…', regen_done: 'Loop updated', keep_tab: 'Keep this tab open and visible until it finishes.',
+    regen: 'Edit loop', regen_help: 'Drag both handles to choose where the clip starts and ends (1 to 10 seconds).', regen_working: 'Generating…', regen_done: 'Loop updated', keep_tab: 'Do not close this tab or put the computer to sleep.',
     b_brand: 'Brand', b_model: 'Model', b_length: 'Length', b_width: 'Width', b_thickness: 'Thickness', b_volume: 'Volume (L)', b_construction: 'Construction', b_name: 'Display name', b_details: 'Other details', b_details_ph: 'Fins, rocker, shaper…',
     b_need_one: 'Fill in at least brand, model or length.', b_no_specs: 'No specs',
     my_body: 'My data', my_body_help: 'Height, weight and age with date, to track your progress. Only you can see them.', m_recorded_on: 'Date', m_height_cm: 'Height (cm)', m_weight_kg: 'Weight (kg)', m_age: 'Age', m_none: 'No data yet.',
@@ -148,6 +150,7 @@ export const dict = {
     err_bad_username: 'Invalid username: use letters, numbers, dot or dash.', err_short_password: 'Password must be at least 6 characters.', err_forbidden: 'Not allowed.',
   },
   pt: {
+    step_clip: 'Preparando clipe', step_upload: 'Enviando', eta: 'faltam {s}',
     notifications: 'Notificações', no_notifications: 'Sem notificações.', invite_now: 'Convidar',
     n_reset_request: 'pediu para recuperar a senha.', reset_create_link: 'Criar link de nova senha', n_invite_accepted: 'aceitou seu convite e já está no clube.', n_invites_granted: '{by} te deu {n} convites para trazer gente ao clube.', n_invites_left: 'Você tem {n} convites para compartilhar',
     forgot_send: 'Avisar o admin', forgot_sent: 'Pronto. O admin recebeu seu pedido e vai te enviar um link para criar uma nova senha.',
@@ -168,7 +171,7 @@ export const dict = {
     ob4_title: 'Evolua com seus amigos', ob4_body: 'Deixe notas nos seus vídeos e receba recomendações como post-its, comentários e curtidas. Você decide quem vê seus vídeos e quem pode comentar.',
     ob5_title: 'Complete seu perfil', ob5_body: 'Adicione sua foto e suas pranchas com as medidas. Assim cada vídeo fica com a prancha que você usou e dá para comparar sua evolução.',
     loop_label: 'Loop:', loop_start: 'Início do loop', loop_end: 'Fim do loop', loop_test: 'Testar', loop_stop: 'Parar', save_loop: 'Salvar loop',
-    regen: 'Editar loop', regen_help: 'Arraste as duas alças para escolher início e fim do clipe (de 1 a 10 segundos).', regen_working: 'Gerando…', regen_done: 'Loop atualizado', keep_tab: 'Deixe esta aba aberta e visível até terminar.',
+    regen: 'Editar loop', regen_help: 'Arraste as duas alças para escolher início e fim do clipe (de 1 a 10 segundos).', regen_working: 'Gerando…', regen_done: 'Loop atualizado', keep_tab: 'Não feche esta aba nem suspenda o computador.',
     b_brand: 'Marca', b_model: 'Modelo', b_length: 'Comprimento', b_width: 'Largura', b_thickness: 'Espessura', b_volume: 'Volume (L)', b_construction: 'Construção', b_name: 'Nome visível', b_details: 'Outros detalhes', b_details_ph: 'Quilhas, rocker, shaper…',
     b_need_one: 'Preencha ao menos marca, modelo ou comprimento.', b_no_specs: 'Sem ficha técnica',
     my_body: 'Meus dados', my_body_help: 'Altura, peso e idade com data, para ver sua evolução. Só você vê.', m_recorded_on: 'Data', m_height_cm: 'Altura (cm)', m_weight_kg: 'Peso (kg)', m_age: 'Idade', m_none: 'Ainda sem dados.',
