@@ -1,6 +1,9 @@
 // Textos de la interfaz. Español es la base; inglés y portugués listos para activar desde el perfil.
 export const dict = {
   es: {
+    settings: 'Ajustes', appearance: 'Apariencia', theme_light: 'Claro', theme_dark: 'Oscuro', theme_system: 'Sistema',
+    featured_title: 'Destacados', featured_empty_me: 'Marca con ★ tus mejores olas y aparecerán aquí.', featured_empty: 'Aún no hay olas destacadas.', sessions_title: 'Sesiones', spots_n: 'spots',
+    profile_locked: 'Esta persona aún no te comparte sus videos.', likes_private: 'solo tú ves este número', you_liked: 'Te gusta',
     confirm_del_note: '¿Eliminar esta nota?', confirm_del_comment: '¿Eliminar este comentario?',
     video_1: 'video',
     all: 'Todos', clear_filters: 'Quitar filtros', no_match: 'Ningún video coincide con los filtros.', sessions_n: 'sesiones',
@@ -41,7 +44,7 @@ export const dict = {
     fc_source: 'Fuente: modelo Open-Meteo para mar abierto; en la orilla las olas pueden ser menores.', fc_compare: 'Comparar en Surf-Forecast',
     wind_state: 'Estado', ws_on: 'onshore', ws_crosson: 'cross-on', ws_cross: 'cross', ws_crossoff: 'cross-off', ws_off: 'offshore',
     brand: 'Surf Club', me: 'Yo', loading: 'Cargando…', back: 'Volver', save: 'Guardar', saved: 'Guardado.', cancel: 'Cancelar', edit: 'Editar', delete: 'Eliminar', remove: 'Quitar', add: 'Agregar', send: 'Enviar', name: 'Nombre',
-    nav_timeline: 'Línea de tiempo', nav_board: 'Pizarra', nav_upload: 'Subir', nav_friends: 'Amigos', nav_profile: 'Perfil',
+    nav_timeline: 'Inicio', nav_board: 'Pizarra', nav_upload: 'Subir', nav_friends: 'Amigos', nav_profile: 'Perfil',
     login_title: 'Entrar al club', username: 'Usuario', password: 'Clave', enter: 'Entrar', bad_login: 'Usuario o clave incorrectos.', logout: 'Cerrar sesión',
     all_surfers: 'Todos', empty: 'Aún no hay videos. Sube el primero.', evolution: 'Evolución', videos_n: 'videos',
     group_by: 'Agrupar por', g_session: 'Sesión', g_spot: 'Spot', g_board: 'Tabla', g_surfer: 'Surfista', g_none: 'Sin agrupar', zoom: 'Tamaño',
@@ -85,6 +88,9 @@ export const dict = {
     err_bad_username: 'Usuario inválido: usa letras, números, punto o guion.', err_short_password: 'La clave debe tener al menos 6 caracteres.', err_forbidden: 'No tienes permiso.',
   },
   en: {
+    settings: 'Settings', appearance: 'Appearance', theme_light: 'Light', theme_dark: 'Dark', theme_system: 'System',
+    featured_title: 'Featured', featured_empty_me: 'Star your best waves and they will show up here.', featured_empty: 'No featured waves yet.', sessions_title: 'Sessions', spots_n: 'spots',
+    profile_locked: 'This person does not share their videos with you yet.', likes_private: 'only you see this number', you_liked: 'You like this',
     confirm_del_note: 'Delete this note?', confirm_del_comment: 'Delete this comment?',
     video_1: 'video',
     all: 'All', clear_filters: 'Clear filters', no_match: 'No videos match the filters.', sessions_n: 'sessions',
@@ -125,7 +131,7 @@ export const dict = {
     fc_source: 'Source: Open-Meteo open-water model; waves at the shore may be smaller.', fc_compare: 'Compare on Surf-Forecast',
     wind_state: 'State', ws_on: 'onshore', ws_crosson: 'cross-on', ws_cross: 'cross', ws_crossoff: 'cross-off', ws_off: 'offshore',
     brand: 'Surf Club', me: 'Me', loading: 'Loading…', back: 'Back', save: 'Save', saved: 'Saved.', cancel: 'Cancel', edit: 'Edit', delete: 'Delete', remove: 'Remove', add: 'Add', send: 'Send', name: 'Name',
-    nav_timeline: 'Timeline', nav_board: 'Board', nav_upload: 'Upload', nav_friends: 'Friends', nav_profile: 'Profile',
+    nav_timeline: 'Home', nav_board: 'Board', nav_upload: 'Upload', nav_friends: 'Friends', nav_profile: 'Profile',
     login_title: 'Sign in to the club', username: 'Username', password: 'Password', enter: 'Sign in', bad_login: 'Wrong username or password.', logout: 'Sign out',
     all_surfers: 'Everyone', empty: 'No videos yet. Upload the first one.', evolution: 'Progress', videos_n: 'videos',
     group_by: 'Group by', g_session: 'Session', g_spot: 'Spot', g_board: 'Board', g_surfer: 'Surfer', g_none: 'No grouping', zoom: 'Size',
@@ -164,6 +170,9 @@ export const dict = {
     err_bad_username: 'Invalid username: use letters, numbers, dot or dash.', err_short_password: 'Password must be at least 6 characters.', err_forbidden: 'Not allowed.',
   },
   pt: {
+    settings: 'Ajustes', appearance: 'Aparência', theme_light: 'Claro', theme_dark: 'Escuro', theme_system: 'Sistema',
+    featured_title: 'Destaques', featured_empty_me: 'Marque com ★ suas melhores ondas e elas aparecerão aqui.', featured_empty: 'Ainda sem ondas em destaque.', sessions_title: 'Sessões', spots_n: 'spots',
+    profile_locked: 'Esta pessoa ainda não compartilha seus vídeos com você.', likes_private: 'só você vê este número', you_liked: 'Você curtiu',
     confirm_del_note: 'Excluir esta nota?', confirm_del_comment: 'Excluir este comentário?',
     video_1: 'vídeo',
     all: 'Todos', clear_filters: 'Limpar filtros', no_match: 'Nenhum vídeo corresponde aos filtros.', sessions_n: 'sessões',
@@ -204,7 +213,7 @@ export const dict = {
     fc_source: 'Fonte: modelo Open-Meteo para mar aberto; na beira as ondas podem ser menores.', fc_compare: 'Comparar no Surf-Forecast',
     wind_state: 'Estado', ws_on: 'maral', ws_crosson: 'cross-maral', ws_cross: 'lateral', ws_crossoff: 'cross-terral', ws_off: 'terral',
     brand: 'Surf Club', me: 'Eu', loading: 'Carregando…', back: 'Voltar', save: 'Salvar', saved: 'Salvo.', cancel: 'Cancelar', edit: 'Editar', delete: 'Excluir', remove: 'Remover', add: 'Adicionar', send: 'Enviar', name: 'Nome',
-    nav_timeline: 'Linha do tempo', nav_board: 'Mural', nav_upload: 'Enviar', nav_friends: 'Amigos', nav_profile: 'Perfil',
+    nav_timeline: 'Início', nav_board: 'Mural', nav_upload: 'Enviar', nav_friends: 'Amigos', nav_profile: 'Perfil',
     login_title: 'Entrar no clube', username: 'Usuário', password: 'Senha', enter: 'Entrar', bad_login: 'Usuário ou senha incorretos.', logout: 'Sair',
     all_surfers: 'Todos', empty: 'Ainda não há vídeos. Envie o primeiro.', evolution: 'Evolução', videos_n: 'vídeos',
     group_by: 'Agrupar por', g_session: 'Sessão', g_spot: 'Spot', g_board: 'Prancha', g_surfer: 'Surfista', g_none: 'Sem agrupar', zoom: 'Tamanho',

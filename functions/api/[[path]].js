@@ -278,6 +278,17 @@ export async function onRequest(context) {
       return json({ ok: true });
     }
 
+    // ================= perfil de un surfista =================
+    if ((m = /^people\/(.+)$/.exec(path)) && method === 'GET') {
+      const email = decodeURIComponent(m[1]).toLowerCase();
+      const p = await env.DB.prepare('SELECT email, name, avatar_key, stance, created_at FROM members WHERE email = ?').bind(email).first();
+      if (!p) return err('not_found', 404);
+      const g = await grant(env, email, me.email);
+      if (!g.can_view) return json({ person: { name: p.name, avatar_key: p.avatar_key }, locked: true });
+      const boards = (await env.DB.prepare('SELECT * FROM boards WHERE owner_email = ? AND active = 1 ORDER BY created_at').bind(email).all()).results;
+      return json({ person: p, boards, locked: false });
+    }
+
     // ================= notificaciones =================
     if (path === 'notifications' && method === 'GET') {
       const rows = (await env.DB.prepare('SELECT id, kind, data, created_at, read_at FROM notifications WHERE email = ? ORDER BY created_at DESC LIMIT 30').bind(me.email).all()).results;
@@ -447,7 +458,8 @@ export async function onRequest(context) {
         WHERE c.kind IN ('note', 'rec') AND v.status = 'ready' AND ${VISIBLE_SQL} ORDER BY c.created_at`).bind(me.email).all();
       const byVideo = {};
       for (const c of pis.results) (byVideo[c.video_id] = byVideo[c.video_id] || []).push(c);
-      return json(rows.results.map((r) => ({ ...parseVideo(r), postits: byVideo[r.id] || [] })));
+      const own = (r) => r.uploader_email === me.email || r.surfer_email === me.email;
+      return json(rows.results.map((r) => ({ ...parseVideo(r), n_likes: own(r) ? r.n_likes : null, postits: byVideo[r.id] || [] })));
     }
     if (path === 'videos' && method === 'POST') {
       const raw = await request.json();
@@ -479,7 +491,7 @@ export async function onRequest(context) {
         if (had) await env.DB.prepare('DELETE FROM likes WHERE video_id = ? AND email = ?').bind(id, me.email).run();
         else await env.DB.prepare('INSERT INTO likes (video_id, email) VALUES (?, ?)').bind(id, me.email).run();
         const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM likes WHERE video_id = ?').bind(id).first();
-        return json({ liked: !had, n_likes: n.n });
+        return json({ liked: !had, n_likes: acc.edit ? n.n : null });
       }
       if (m[2] === '/comments' && method === 'POST') {
         const b = await request.json();
@@ -498,7 +510,7 @@ export async function onRequest(context) {
             LEFT JOIN members mm ON mm.email = c.author_email WHERE c.video_id = ? ORDER BY c.created_at`).bind(id).all(),
           env.DB.prepare('SELECT mm.name, mm.avatar_key FROM likes l JOIN members mm ON mm.email = l.email WHERE l.video_id = ? ORDER BY l.created_at').bind(id).all(),
         ]);
-        return json({ ...parseVideo(video), comments: comments.results, likers: likers.results, can_edit: acc.edit, can_interact: acc.interact });
+        return json({ ...parseVideo(video), n_likes: acc.edit ? video.n_likes : null, comments: comments.results, likers: acc.edit ? likers.results : [], can_edit: acc.edit, can_interact: acc.interact });
       }
       if (!m[2] && method === 'PATCH') {
         if (!acc.edit) return err('forbidden', 403);

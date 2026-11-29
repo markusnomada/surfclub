@@ -104,6 +104,35 @@ function loopVideo(v) {
   return el;
 }
 
+// ================= íconos (trazos estilo Lucide) =================
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  heart: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>',
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  waves: '<path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 7c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  board: '<path d="M12 2c3 3 4 8 4 11s-1.5 9-4 9-4-6-4-9 1-8 4-11z"/><path d="M12 7v12"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+};
+function icon(name, size = 20, extra = '') {
+  return h('span', { class: 'ic ' + extra, 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>` });
+}
+
+// ================= tema claro / oscuro =================
+function applyTheme(mode = store.get('sc_theme', 'light')) {
+  const dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0b1013' : '#f6f3ec');
+}
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
+
 // ================= notificaciones (campana) =================
 const N = { items: [], unread: 0, invites_left: null, open: false };
 const invitesKey = () => 'sc_inv_seen_' + (S.me?.email || '');
@@ -163,12 +192,16 @@ function bell() {
 
 // ================= navegación =================
 function nav(active) {
-  const link = (hash, key) => h('a', { href: hash, class: active === key ? 'active' : '' }, t(key));
-  return h('header', { class: 'top' },
-    h('a', { href: '#/', class: 'brand' }, h('span', { class: 'mark' }, '≈'), t('brand')),
-    h('nav', {}, link('#/', 'nav_timeline'), link('#/subir', 'nav_upload'), link('#/amigos', 'nav_friends')),
-    bell(),
-    h('a', { href: '#/perfil', class: 'me-link' + (active === 'nav_profile' ? ' active' : ''), title: t('nav_profile') }, avatar(S.me, 30)));
+  const items = [['#/', 'nav_timeline', 'home'], ['#/subir', 'nav_upload', 'plus'], ['#/amigos', 'nav_friends', 'users'], ['#/perfil', 'nav_profile', 'user']];
+  const link = ([hash, key, ic]) => h('a', { href: hash, class: (active === key ? 'active ' : '') + (key === 'nav_upload' ? 'up' : ''), 'aria-current': active === key ? 'page' : null },
+    key === 'nav_profile' ? avatar(S.me, 26) : icon(ic, 21), h('span', {}, t(key)));
+  return h('div', { class: 'chrome' },
+    h('header', { class: 'top' },
+      h('a', { href: '#/', class: 'brand' }, icon('waves', 22, 'mark'), h('span', {}, t('brand'))),
+      h('nav', { class: 'topnav' }, items.slice(0, 3).map(link)),
+      bell(),
+      h('a', { href: '#/perfil', class: 'me-link' + (active === 'nav_profile' ? ' active' : ''), title: t('nav_profile') }, avatar(S.me, 30))),
+    h('nav', { class: 'tabbar' }, items.map(link)));
 }
 
 // surfistas cuyos videos puedo ver: yo + quienes me dieron acceso; favoritos primero
@@ -239,21 +272,30 @@ function filterBar(onChange) {
 }
 
 function videoCard(v, num, rerender) {
-  const n = (v.n_general || 0);
   const side = sideOf(v);
-  return h('a', { class: 'vcard' + (v.featured ? ' featured' : ''), href: `#/v/${v.id}` },
-    h('div', { class: 'thumb' }, loopVideo(v),
-      h('span', { class: 'num' }, num),
-      canEditV(v) || v.featured ? h('button', { class: 'feat-btn' + (v.featured ? ' on' : ''), title: t(v.featured ? 'unfeature' : 'feature'), disabled: !canEditV(v),
-        onclick: (e) => { e.preventDefault(); e.stopPropagation(); toggleFeatured(v, rerender); } }, '★') : null,
-      h('div', { class: 'overlay' }, flagChips(v.flags))),
-    h('div', { class: 'meta' },
-      h('div', { class: 'row1' }, h('span', { class: 'muted' }, fmtDate(v.recorded_at, { timeStyle: 'short' })),
-        v.wave_dir ? h('span', { class: 'dir-chip' }, dirLabel(v.wave_dir), side ? h('small', {}, ' · ', t(side)) : null) : null),
-      h('div', { class: 'row2' }, h('span', {}, t('wave'), ' ', stars(v.wave_rating)), h('span', {}, t('surf'), ' ', stars(v.surf_rating))),
-      (v.n_likes || n) ? h('div', { class: 'row3 muted' }, h('span'), h('span', { class: 'counts' },
-        v.n_likes ? h('span', { class: v.liked ? 'liked' : '' }, '♥ ', v.n_likes) : null,
-        n ? h('span', { title: t('comments') }, '❝ ', n) : null)) : null));
+  const mine = canEditV(v);
+  return h('a', { class: 'tile' + (v.featured ? ' featured' : ''), href: `#/v/${v.id}`, 'aria-label': `${t('video_1')} ${num}` },
+    loopVideo(v),
+    h('span', { class: 'glass num' }, num),
+    mine || v.featured ? h('button', { class: 'glass feat-btn' + (v.featured ? ' on' : ''), title: t(v.featured ? 'unfeature' : 'feature'), disabled: !mine,
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); toggleFeatured(v, rerender); } }, '★') : null,
+    (v.flags || []).length ? h('div', { class: 'tile-flags' }, flagChips(v.flags)) : null,
+    h('div', { class: 'tile-foot' },
+      h('div', { class: 'tf-left' },
+        v.wave_dir ? h('span', { class: 'glass pill' }, dirLabel(v.wave_dir), side ? h('small', {}, ' · ', t(side)) : null) : null,
+        v.surf_rating != null ? h('span', { class: 'glass pill' }, stars(v.surf_rating, 'on-dark')) : null),
+      h('div', { class: 'tf-right' },
+        v.liked || (mine && v.n_likes) ? h('span', { class: 'glass pill' + (v.liked ? ' liked' : '') }, icon('heart', 14), mine && v.n_likes ? ` ${v.n_likes}` : '') : null,
+        v.n_general ? h('span', { class: 'glass pill' }, icon('message', 14), ` ${v.n_general}`) : null)));
+}
+
+function sessionPills(c) {
+  if (!c || c.swell_height == null) return null;
+  return [
+    h('span', { class: 'cp' }, icon('waves', 14), `${c.swell_height} m · ${c.swell_period}s ${compass(c.swell_direction)}`),
+    c.wind_speed != null ? h('span', { class: 'cp' }, arrow(c.wind_direction), ` ${c.wind_speed} km/h${c.wind_state ? ' · ' + t(WS[c.wind_state]) : ''}`) : null,
+    c.tide_height != null ? h('span', { class: 'cp' }, `${t('tide')} ${c.tide_height} m${c.tide_trend ? ' ' + t(c.tide_trend) : ''}`) : null,
+  ];
 }
 
 function sessionConditions(list) {
@@ -265,8 +307,29 @@ function sessionConditions(list) {
     await api('videos/' + mine.id, { method: 'PATCH', body: { conditions: next } });
     for (const v of S.videos) if (v.spot_id === mine.spot_id && canEditV(v) && (v.recorded_at || '').slice(0, 10) === (mine.recorded_at || '').slice(0, 10)) v.conditions = next;
   } : null;
-  return h('details', { class: 'daycond' }, h('summary', { class: 'muted' }, condLine(c), c.wind_state ? ` (${t(WS[c.wind_state])})` : '', ' · ', h('span', { class: 'link' }, t('fc_see_day'))),
+  return h('details', { class: 'sess-fc' },
+    h('summary', {}, h('span', { class: 'cps' }, sessionPills(c)), h('span', { class: 'fc-more' }, t('fc_see_day'), icon('chevron', 14))),
     forecastTable(c, (v0.recorded_at || '').slice(11, 16), v0.spot_id, onSave ? { onSave } : {}));
+}
+
+function sessionBlock(list, rerender) {
+  const ordered = sortSession(list);
+  const v0 = ordered[0];
+  const times = list.map((v) => (v.recorded_at || '').slice(11, 16)).filter(Boolean).sort();
+  const owner = ownerOf(v0);
+  const profileHref = memberBy(owner) ? `#/u/${encodeURIComponent(owner)}` : null;
+  return h('section', { class: 'session', id: 's-' + sessionKey(v0).replace(/[^a-z0-9]/gi, '') },
+    h('header', { class: 'session-head' },
+      h(profileHref ? 'a' : 'span', { href: profileHref, class: 'sh-who' }, avatar({ name: surferName(v0), avatar_key: v0.surfer_avatar }, 38)),
+      h('div', { class: 'grow' },
+        h('div', { class: 'sh-title' }, h(profileHref ? 'a' : 'span', { href: profileHref }, surferName(v0))),
+        h('div', { class: 'sh-meta' },
+          h('span', {}, icon('pin', 14), v0.spot_name || '–'),
+          h('span', {}, v0.board_photo ? h('img', { class: 'sh-board', src: media(v0.board_photo), alt: '' }) : icon('board', 14), v0.board_name || t('no_board')),
+          times.length ? h('span', {}, icon('clock', 14), times[0] + (times.length > 1 && times.at(-1) !== times[0] ? '–' + times.at(-1) : '')) : null))),
+    sessionConditions(list),
+    h('div', { class: 'tiles' }, ordered.map((v, i) => videoCard(v, i + 1, rerender))),
+    sessionPostits(ordered, rerender));
 }
 
 function sessionPostits(ordered, rerender) {
@@ -284,26 +347,6 @@ function sessionPostits(ordered, rerender) {
           const v = ordered[c.num - 1]; v.postits = v.postits.filter((x) => x.id !== c.id); if (rerender) rerender();
         } })));
   }));
-}
-
-function sessionBlock(list, rerender) {
-  const ordered = sortSession(list);
-  const v0 = ordered[0];
-  const times = list.map((v) => (v.recorded_at || '').slice(11, 16)).filter(Boolean).sort();
-  const board = S.boards.find((b) => b.id === v0.board_id);
-  return h('section', { class: 'session' },
-    h('header', { class: 'session-head' },
-      avatar({ name: surferName(v0), avatar_key: v0.surfer_avatar }, 40),
-      h('div', { class: 'grow' },
-        h('div', { class: 'sh-title' }, h('strong', {}, surferName(v0)), h('span', { class: 'muted' }, ' · ', v0.spot_name || '–')),
-        h('div', { class: 'sh-sub muted small' },
-          v0.board_photo ? h('img', { class: 'sh-board', src: media(v0.board_photo), alt: '' }) : null,
-          v0.board_name || t('no_board'), board && boardSpecs(board) ? ` (${boardSpecs(board)})` : '',
-          times.length ? ` · ${times[0]}${times.length > 1 && times.at(-1) !== times[0] ? '–' + times.at(-1) : ''}` : '',
-          ` · ${list.length} ${t(list.length === 1 ? 'video_1' : 'videos_n')}`))),
-    sessionConditions(list),
-    h('div', { class: 'cards' }, ordered.map((v, i) => videoCard(v, i + 1, rerender))),
-    sessionPostits(ordered, rerender));
 }
 
 async function viewTimeline() {
@@ -325,12 +368,14 @@ async function viewTimeline() {
       S.filters.surfer ? evolutionChart(vids) : null,
       vids.length ? h('div', { class: 'timeline' }, [...days].map(([day, sessions]) => h('section', { class: 'day' },
         h('div', { class: 'dot' }),
-        h('h2', { class: 'day-title' }, h('span', { class: 'cap' }, fmtDate(day + 'T12:00', { dateStyle: 'full' })),
-          sessions.size > 1 ? h('span', { class: 'muted small' }, ` · ${sessions.size} ${t('sessions_n')}`) : null),
+        h('h2', { class: 'day-title' }, h('span', { class: 'cap' }, fmtDate(day + 'T12:00', { weekday: 'long', day: 'numeric', month: 'long' })),
+          h('span', { class: 'day-year' }, day.slice(0, 4)), sessions.size > 1 ? h('span', { class: 'day-count' }, `${sessions.size} ${t('sessions_n')}`) : null),
         [...sessions.values()].map((list) => sessionBlock(list, render)))))
         : h('div', { class: 'empty card' }, (S.videos || []).length ? t('no_match') : t('empty'), ' ', (S.videos || []).length ? null : h('a', { href: '#/subir' }, t('nav_upload'), ' →'))));
   };
   render();
+  const target = S.scrollTo; S.scrollTo = null;
+  if (target) requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 }
 
 // ================= condiciones =================
@@ -881,14 +926,14 @@ async function viewDetail(id, startAt = null) {
   // --- likes ---
   const likeBox = h('div', { class: 'likes' });
   const renderLikes = () => likeBox.replaceChildren(
-    h('button', { class: 'like-btn' + (v.liked ? ' on' : ''), disabled: !v.can_interact, title: t('like'), onclick: async () => {
+    h('button', { class: 'like-btn' + (v.liked ? ' on' : ''), disabled: !v.can_interact, title: t('like'), 'aria-pressed': v.liked ? 'true' : 'false', onclick: async () => {
       const r = await api(`videos/${v.id}/like`, { method: 'POST' });
       v.liked = r.liked; v.n_likes = r.n_likes;
       v.likers = r.liked ? [...v.likers, { name: S.me.name, avatar_key: S.me.avatar_key }] : v.likers.filter((l) => l.name !== S.me.name);
       S.videos = null; renderLikes();
-    } }, '♥'),
+    } }, icon('heart', 18)),
     h('span', { class: 'like-faces' }, v.likers.slice(0, 6).map((l) => avatar(l, 22))),
-    h('span', { class: 'muted small' }, v.n_likes ? `${v.n_likes} ${t(v.n_likes === 1 ? 'like_one' : 'like_many')}` : t('no_likes')));
+    h('span', { class: 'muted small' }, v.can_edit ? (v.n_likes ? `${v.n_likes} ${t(v.n_likes === 1 ? 'like_one' : 'like_many')} · ${t('likes_private')}` : t('no_likes')) : v.liked ? t('you_liked') : ''));
 
   // --- comentarios estilo red social ---
   const commentsEl = h('section', { class: 'comments' });
@@ -993,7 +1038,7 @@ function viewFriends() {
         const theirs = S.grantsToMe.get(m.email);
         return h('section', { class: 'card friend' + (g ? ' is-friend' : '') },
           h('div', { class: 'friend-head' }, avatar(m, 44),
-            h('div', { class: 'grow' }, h('strong', {}, m.name), h('div', { class: 'muted small' }, '@', m.username || '', theirs?.can_view ? ` · ${t('shares_with_you')}` : '')),
+            h('div', { class: 'grow' }, theirs?.can_view ? h('a', { href: `#/u/${encodeURIComponent(m.email)}`, class: 'friend-name' }, m.name) : h('strong', {}, m.name), h('div', { class: 'muted small' }, m.username ? '@' + m.username : '', theirs?.can_view ? ` · ${t('shares_with_you')}` : '')),
             g ? h('button', { class: 'star-btn' + (g.favorite ? ' on' : ''), title: t('favorite'), onclick: () => set(m, { favorite: !g.favorite }) }, '★') : null,
             g ? null : h('button', { class: 'btn small', onclick: () => set(m, { can_view: true, can_interact: true }) }, t('add_friend'))),
           g ? h('div', { class: 'perms' },
@@ -1005,18 +1050,70 @@ function viewFriends() {
   render();
 }
 
-// ================= perfil =================
-function viewProfile() {
+// ================= perfil público (portafolio) =================
+async function viewPerson(email) {
+  const root = $app();
+  const isMe = email === S.me.email;
+  root.replaceChildren(nav(isMe ? 'nav_profile' : ''), h('main', { class: 'wrap' }, h('p', { class: 'muted' }, t('loading'))));
+  const [info] = await Promise.all([isMe ? Promise.resolve({ person: memberBy(S.me.email) || S.me, boards: S.boards.filter((b) => b.owner_email === S.me.email) }) : api('people/' + encodeURIComponent(email)), loadVideos()]);
+  const p = { ...info.person, ...(isMe ? { stance: S.me.stance, avatar_key: S.me.avatar_key, name: S.me.name } : {}) };
+  if (info.locked) {
+    root.replaceChildren(nav(''), h('main', { class: 'wrap narrow' }, h('section', { class: 'person-head' }, avatar(p, 96), h('h1', { class: 'serif' }, p.name)),
+      h('div', { class: 'card locked' }, icon('lock', 20), h('p', {}, t('profile_locked')))));
+    return;
+  }
+  const vids = (S.videos || []).filter((v) => ownerOf(v) === email);
+  const sessions = new Map();
+  for (const v of vids) { const k = sessionKey(v); if (!sessions.has(k)) sessions.set(k, []); sessions.get(k).push(v); }
+  const featured = vids.filter((v) => v.featured);
+  const spots = new Set(vids.map((v) => v.spot_id).filter(Boolean));
+  const stat = (n, label) => h('div', { class: 'stat' }, h('strong', {}, n), h('span', {}, label));
+  const goSession = (list) => {
+    S.filters = { surfer: email, spot: '', board: '', dir: '' };
+    S.scrollTo = 's-' + sessionKey(list[0]).replace(/[^a-z0-9]/gi, '');
+    location.hash = '#/';
+  };
+  root.replaceChildren(nav(isMe ? 'nav_profile' : ''), h('main', { class: 'wrap person' },
+    h('section', { class: 'person-head' },
+      avatar(p, 104),
+      h('div', { class: 'ph-text' },
+        h('h1', { class: 'serif' }, p.name),
+        h('p', { class: 'muted' }, [p.stance ? t('stance_' + p.stance) : null, ...(info.boards || []).slice(0, 3).map((b) => b.name)].filter(Boolean).join(' · ') || ' '),
+        h('div', { class: 'stats' }, stat(sessions.size, t('sessions_n')), stat(vids.length, t('videos_n')), stat(spots.size, t('spots_n')))),
+      isMe ? h('div', { class: 'ph-actions' },
+        h('a', { class: 'btn', href: '#/subir' }, icon('plus', 16), ' ', t('nav_upload')),
+        h('a', { class: 'btn ghost', href: '#/ajustes' }, icon('settings', 16), ' ', t('settings'))) : null),
+
+    h('section', {},
+      h('h2', { class: 'sec-title' }, '★ ', t('featured_title')),
+      featured.length ? h('div', { class: 'tiles feat-grid' }, featured.map((v, i) => videoCard(v, i + 1, () => viewPerson(email))))
+        : h('p', { class: 'muted small empty-line' }, isMe ? t('featured_empty_me') : t('featured_empty'))),
+
+    h('section', {},
+      h('h2', { class: 'sec-title' }, t('sessions_title')),
+      sessions.size ? h('div', { class: 'series' }, [...sessions.values()].map((list) => {
+        const ord = sortSession(list), cover = ord[0];
+        return h('button', { class: 'serie', onclick: () => goSession(list) },
+          h('div', { class: 'serie-cover', style: cover.poster_key ? `background-image:url('${media(cover.poster_key)}')` : '' }, h('span', { class: 'glass pill' }, list.length, ' ', t(list.length === 1 ? 'video_1' : 'videos_n'))),
+          h('div', { class: 'serie-text' },
+            h('strong', {}, fmtDate((cover.recorded_at || cover.created_at).slice(0, 10) + 'T12:00', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })),
+            h('span', { class: 'muted small' }, [cover.spot_name, cover.board_name].filter(Boolean).join(' · '))),
+          icon('chevron', 18, 'serie-go'));
+      })) : h('p', { class: 'muted small empty-line' }, t('empty')))));
+}
+
+// ================= ajustes =================
+function viewSettings() {
   const root = $app();
   const msg = h('p', { class: 'small muted' });
   const filePick = (onFile) => h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: (e) => e.target.files[0] && onFile(e.target.files[0]) });
 
   const avatarIn = filePick(async (f) => {
     const r = await api('me/avatar', { method: 'PUT', raw: await resizeImage(f, 256) });
-    S.me.avatar_key = r.avatar_key; const mm = memberBy(S.me.email); if (mm) mm.avatar_key = r.avatar_key; viewProfile();
+    S.me.avatar_key = r.avatar_key; const mm = memberBy(S.me.email); if (mm) mm.avatar_key = r.avatar_key; viewSettings();
   });
   const nameIn = h('input', { type: 'text', value: S.me.name });
-  const langSel = h('select', { onchange: async (e) => { await api('me', { method: 'PATCH', body: { lang: e.target.value } }); setLang(e.target.value); viewProfile(); } },
+  const langSel = h('select', { onchange: async (e) => { await api('me', { method: 'PATCH', body: { lang: e.target.value } }); setLang(e.target.value); viewSettings(); } },
     [['es', 'Español'], ['en', 'English'], ['pt', 'Português']].map(([k, n]) => h('option', { value: k, selected: getLang() === k }, n)));
   const newPw = h('input', { type: 'password', placeholder: t('new_password'), autocomplete: 'new-password' });
 
@@ -1033,7 +1130,7 @@ function viewProfile() {
           b.photo_key ? h('img', { src: media(b.photo_key), alt: b.name }) : h('span', { class: 'ph' }, '+', h('small', {}, t('board_photo'))), pic),
         h('div', { class: 'grow' }, h('strong', {}, b.name), h('div', { class: 'muted small' }, boardSpecs(b) || t('b_no_specs')), b.details ? h('div', { class: 'muted small' }, b.details) : null),
         h('button', { class: 'icon-btn', title: t('edit'), onclick: () => { editingBoard = b.id; drawBoards(); } }, '✎'),
-        h('button', { class: 'icon-btn', title: t('remove'), onclick: async () => { await api('boards/' + b.id, { method: 'PATCH', body: { active: 0 } }); S.boards = S.boards.filter((x) => x.id !== b.id); viewProfile(); } }, '✕'));
+        h('button', { class: 'icon-btn', title: t('remove'), onclick: async () => { await api('boards/' + b.id, { method: 'PATCH', body: { active: 0 } }); S.boards = S.boards.filter((x) => x.id !== b.id); viewSettings(); } }, '✕'));
     })) : h('p', { class: 'muted small' }, t('no_boards')),
     addingBoard ? h('div', { class: 'card inset' }, boardForm({}, async (vals) => { const nb = await api('boards', { method: 'POST', body: vals }); S.boards.push(nb); myBoards.push(nb); addingBoard = false; drawBoards(); }, () => { addingBoard = false; drawBoards(); }))
       : h('button', { class: 'chip add', onclick: () => { addingBoard = true; drawBoards(); } }, '+ ', t('new_board')));
@@ -1060,7 +1157,7 @@ function viewProfile() {
   const spotChip = (s) => h('button', { class: 'chip' + (S.favSpots.has(s.id) ? ' on' : ''), onclick: async () => {
     const fav = !S.favSpots.has(s.id);
     await api(`spots/${s.id}/favorite`, { method: 'PUT', body: { favorite: fav } });
-    fav ? S.favSpots.add(s.id) : S.favSpots.delete(s.id); viewProfile();
+    fav ? S.favSpots.add(s.id) : S.favSpots.delete(s.id); viewSettings();
   } }, h('span', { class: 'fav' }, S.favSpots.has(s.id) ? '★' : '☆'), s.name);
   const spotName = h('input', { type: 'text', placeholder: t('spot_name') });
   const spotCoords = h('input', { type: 'text', placeholder: t('spot_coords') });
@@ -1093,6 +1190,7 @@ function viewProfile() {
   })() : null;
 
   root.replaceChildren(nav('nav_profile'), h('main', { class: 'wrap narrow' },
+    h('a', { href: '#/perfil', class: 'back' }, '← ', t('nav_profile')),
     h('section', { class: 'card profile-head' },
       h('button', { class: 'avatar-edit', onclick: () => avatarIn.click() }, avatar(S.me, 84), h('span', {}, t('change_photo')), avatarIn),
       h('div', { class: 'grow' },
@@ -1117,12 +1215,18 @@ function viewProfile() {
         e.preventDefault(); if (!spotName.value.trim()) return;
         const [lat, lon] = spotCoords.value.split(',').map((x) => parseFloat(x));
         const s = await api('spots', { method: 'POST', body: { name: spotName.value, lat, lon } });
-        S.spots.push(s); S.favSpots.add(s.id); viewProfile();
+        S.spots.push(s); S.favSpots.add(s.id); viewSettings();
       } }, spotName, spotCoords, h('button', { class: 'btn small' }, t('add'))),
       h('p', { class: 'small muted' }, t('spot_coords_help'))),
 
     h('section', { class: 'card' }, h('h3', {}, t('account')),
       h('label', { class: 'field' }, h('span', {}, t('language')), langSel),
+      h('div', { class: 'field' }, h('span', {}, t('appearance')), (() => {
+        const box = h('div', { class: 'seg' });
+        const draw = () => box.replaceChildren(['light', 'dark', 'system'].map((m) => h('button', { type: 'button', class: store.get('sc_theme', 'light') === m ? 'on' : '',
+          onclick: () => { store.set('sc_theme', m); applyTheme(m); draw(); } }, t('theme_' + m))));
+        draw(); return box;
+      })()),
       h('form', { class: 'inline', onsubmit: async (e) => { e.preventDefault(); try { await api('me', { method: 'PATCH', body: { password: newPw.value } }); newPw.value = ''; msg.textContent = t('saved'); } catch { msg.textContent = t('err_short_password'); } } },
         newPw, h('button', { class: 'btn small' }, t('change_password'))),
       h('p', { class: 'row-btns' }, h('button', { class: 'btn ghost', onclick: () => showOnboarding(true) }, t('ob_again')),
@@ -1318,7 +1422,9 @@ async function route() {
     if ((m = /^#\/v\/([a-f0-9]{16})(?:\?t=([\d.]+))?/.exec(hash))) return await viewDetail(m[1], m[2] ? Number(m[2]) : null);
     if (hash.startsWith('#/subir')) return viewUpload();
     if (hash.startsWith('#/amigos')) return viewFriends();
-    if (hash.startsWith('#/perfil')) return viewProfile();
+    if (hash.startsWith('#/perfil')) return await viewPerson(S.me.email);
+    if (hash.startsWith('#/ajustes')) return viewSettings();
+    if ((m = /^#\/u\/(.+)/.exec(hash))) return await viewPerson(decodeURIComponent(m[1]));
     return await viewTimeline();
   } catch (e) {
     console.error(e);
