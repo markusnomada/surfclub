@@ -1,9 +1,13 @@
 // Textos de la interfaz. Español es la base; inglés y portugués listos para activar desde el perfil.
 export const dict = {
   es: {
-    email: 'Correo', email_or_user: 'Correo o usuario', forgot: '¿Olvidaste tu clave?', forgot_help: 'Escríbele al administrador del club por WhatsApp. Te enviará un enlace para crear una clave nueva.', invite_only: 'El club funciona por invitación. Pide un enlace a alguien que ya esté dentro.',
+    notifications: 'Notificaciones', no_notifications: 'No tienes notificaciones.', invite_now: 'Invitar',
+    n_reset_request: 'pidió recuperar su clave.', reset_create_link: 'Crear enlace de nueva clave', n_invite_accepted: 'aceptó tu invitación y ya está en el club.', n_invites_granted: '{by} te dio {n} invitaciones para sumar gente al club.', n_invites_left: 'Tienes {n} invitaciones para compartir',
+    forgot_send: 'Avisar al administrador', forgot_sent: 'Listo. El administrador recibió tu pedido y te enviará un enlace para crear una clave nueva.',
+    invitations: 'Invitaciones', unlimited: 'sin límite', quota_used: '{n} usadas', invites_left: 'Te quedan {n} de {q}', invite_another: 'Crear otro enlace', no_invites_left: 'Ya usaste tus invitaciones. Si necesitas más, pídeselas al administrador.', err_no_invites_left: 'Ya usaste tus invitaciones.',
+    email: 'Correo', email_or_user: 'Correo o usuario', forgot: '¿Olvidaste tu clave?', forgot_help: 'Escribe tu correo o usuario y le avisamos al administrador. Te enviará un enlace para crear una clave nueva.', invite_only: 'El club funciona por invitación. Pide un enlace a alguien que ya esté dentro.',
     copied: 'Copiado', copy_link: 'Copiar enlace', share_whatsapp: 'Enviar por WhatsApp', share: 'Compartir',
-    invite_title: 'Invita a alguien al club', invite_help: 'Genera un enlace personal (vale 14 días y sirve para una persona). Quedarán como amigos automáticamente.', invite_create: 'Crear enlace de invitación',
+    invite_title: 'Invita a alguien al club', invite_help: 'Cada enlace vale 14 días y sirve para una persona. Quedarán como amigos automáticamente. Si un enlace vence sin usarse, la invitación se te devuelve.', invite_create: 'Crear enlace de invitación',
     invite_message: '{n} te invita al Surf Club para compartir nuestras sesiones. Crea tu cuenta aquí:',
     invite_invalid_title: 'Invitación no válida', invite_invalid: 'Este enlace ya se usó o venció. Pide uno nuevo a quien te invitó.',
     invites_you: 'te invita al Surf Club', signup_title: 'Crea tu cuenta', your_name: 'Tu nombre', show_password: 'Mostrar clave', signup_cta: 'Crear cuenta y entrar', have_account: '¿Ya tienes cuenta?',
@@ -73,7 +77,11 @@ export const dict = {
     err_bad_username: 'Usuario inválido: usa letras, números, punto o guion.', err_short_password: 'La clave debe tener al menos 6 caracteres.', err_forbidden: 'No tienes permiso.',
   },
   en: {
-    email: 'Email', email_or_user: 'Email or username', forgot: 'Forgot your password?', forgot_help: 'Message the club admin on WhatsApp. They will send you a link to create a new password.', invite_only: 'The club is invite-only. Ask someone already inside for a link.',
+    notifications: 'Notifications', no_notifications: 'No notifications.', invite_now: 'Invite',
+    n_reset_request: 'asked to recover their password.', reset_create_link: 'Create new-password link', n_invite_accepted: 'accepted your invite and joined the club.', n_invites_granted: '{by} gave you {n} invites to bring people into the club.', n_invites_left: 'You have {n} invites to share',
+    forgot_send: 'Notify the admin', forgot_sent: 'Done. The admin got your request and will send you a link to create a new password.',
+    invitations: 'Invites', unlimited: 'unlimited', quota_used: '{n} used', invites_left: '{n} of {q} left', invite_another: 'Create another link', no_invites_left: 'You have used all your invites. Ask the admin if you need more.', err_no_invites_left: 'You have used all your invites.',
+    email: 'Email', email_or_user: 'Email or username', forgot: 'Forgot your password?', forgot_help: 'Enter your email or username and we will notify the admin. They will send you a link to create a new password.', invite_only: 'The club is invite-only. Ask someone already inside for a link.',
     copied: 'Copied', copy_link: 'Copy link', share_whatsapp: 'Send on WhatsApp', share: 'Share',
     invite_title: 'Invite someone to the club', invite_help: 'Create a personal link (valid 14 days, for one person). You will become friends automatically.', invite_create: 'Create invite link',
     invite_message: '{n} invites you to the Surf Club to share our sessions. Create your account here:',
@@ -140,7 +148,11 @@ export const dict = {
     err_bad_username: 'Invalid username: use letters, numbers, dot or dash.', err_short_password: 'Password must be at least 6 characters.', err_forbidden: 'Not allowed.',
   },
   pt: {
-    email: 'E-mail', email_or_user: 'E-mail ou usuário', forgot: 'Esqueceu a senha?', forgot_help: 'Mande uma mensagem ao admin do clube no WhatsApp. Ele enviará um link para criar uma nova senha.', invite_only: 'O clube funciona por convite. Peça um link a alguém que já está dentro.',
+    notifications: 'Notificações', no_notifications: 'Sem notificações.', invite_now: 'Convidar',
+    n_reset_request: 'pediu para recuperar a senha.', reset_create_link: 'Criar link de nova senha', n_invite_accepted: 'aceitou seu convite e já está no clube.', n_invites_granted: '{by} te deu {n} convites para trazer gente ao clube.', n_invites_left: 'Você tem {n} convites para compartilhar',
+    forgot_send: 'Avisar o admin', forgot_sent: 'Pronto. O admin recebeu seu pedido e vai te enviar um link para criar uma nova senha.',
+    invitations: 'Convites', unlimited: 'sem limite', quota_used: '{n} usados', invites_left: 'Restam {n} de {q}', invite_another: 'Criar outro link', no_invites_left: 'Você já usou seus convites. Se precisar de mais, peça ao admin.', err_no_invites_left: 'Você já usou seus convites.',
+    email: 'E-mail', email_or_user: 'E-mail ou usuário', forgot: 'Esqueceu a senha?', forgot_help: 'Digite seu e-mail ou usuário e avisamos o admin. Ele enviará um link para criar uma nova senha.', invite_only: 'O clube funciona por convite. Peça um link a alguém que já está dentro.',
     copied: 'Copiado', copy_link: 'Copiar link', share_whatsapp: 'Enviar pelo WhatsApp', share: 'Compartilhar',
     invite_title: 'Convide alguém para o clube', invite_help: 'Gere um link pessoal (vale 14 dias, para uma pessoa). Vocês viram amigos automaticamente.', invite_create: 'Criar link de convite',
     invite_message: '{n} te convida para o Surf Club para compartilhar nossas sessões. Crie sua conta aqui:',

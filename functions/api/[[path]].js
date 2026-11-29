@@ -56,6 +56,11 @@ function cleanConditions(c) {
   return s.length < 20000 ? s : null;
 }
 
+// ---------- notificaciones ----------
+function notify(env, email, kind, data) {
+  return env.DB.prepare('INSERT INTO notifications (id, email, kind, data) VALUES (?, ?, ?, ?)').bind(uid(), email, kind, JSON.stringify(data || {}));
+}
+
 // ---------- permisos ----------
 // El dueño de un video es el surfista (o quien lo subió, si el surfista no es miembro).
 const ownerOf = (v) => v.surfer_email || v.uploader_email;
@@ -178,8 +183,22 @@ export async function onRequest(context) {
       // quien invita y el invitado quedan como amigos en ambas direcciones
       env.DB.prepare('INSERT OR IGNORE INTO friends (owner_email, friend_email, can_view, can_interact) VALUES (?, ?, 1, 1)').bind(inv.created_by, email),
       env.DB.prepare('INSERT OR IGNORE INTO friends (owner_email, friend_email, can_view, can_interact) VALUES (?, ?, 1, 1)').bind(email, inv.created_by),
+      notify(env, inv.created_by, 'invite_accepted', { name, email }),
     ]);
     return json({ ok: true }, 200, { 'set-cookie': await sessionCookie(request, env, email) });
+  }
+  if (path === 'forgot' && method === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    const who = String(b.who || '').trim().toLowerCase().slice(0, 120);
+    const mem = who && (await env.DB.prepare('SELECT email, name FROM members WHERE lower(username) = ?1 OR lower(email) = ?1').bind(who).first());
+    if (mem) {
+      const recent = await env.DB.prepare("SELECT 1 FROM notifications WHERE kind = 'reset_request' AND data LIKE ? AND created_at > datetime('now', '-6 hours')").bind(`%"email":"${mem.email}"%`).first();
+      if (!recent) {
+        const admins = (await env.DB.prepare("SELECT email FROM members WHERE role = 'admin'").all()).results;
+        if (admins.length) await env.DB.batch(admins.map((a) => notify(env, a.email, 'reset_request', { name: mem.name, email: mem.email })));
+      }
+    }
+    return json({ ok: true });
   }
   if ((pm = /^reset\/([a-f0-9]{40})$/.exec(path)) && method === 'GET') {
     const r = await env.DB.prepare('SELECT r.*, m.name FROM password_resets r JOIN members m ON m.email = r.email WHERE r.token = ?').bind(pm[1]).first();
@@ -208,14 +227,16 @@ export async function onRequest(context) {
     if (path === 'me' && method === 'GET') {
       const q = (sql, ...b) => env.DB.prepare(sql).bind(...b).all().then((r) => r.results);
       const [members, spots, favs, boards, myGrants, grantsToMe] = await Promise.all([
-        q('SELECT email, name, role, username, avatar_key FROM members ORDER BY name'),
+        q(`SELECT m.email, m.name, m.role, m.username, m.avatar_key, m.invite_quota,
+          (SELECT COUNT(*) FROM invites i WHERE i.created_by = m.email AND (i.used_by IS NOT NULL OR i.expires_at > datetime('now'))) AS invites_used
+          FROM members m ORDER BY m.name`),
         q('SELECT * FROM spots ORDER BY sort, name'),
         q('SELECT spot_id FROM favorite_spots WHERE email = ?', me.email),
         q('SELECT * FROM boards WHERE active = 1 ORDER BY owner_email, created_at'),
         q('SELECT friend_email, can_view, can_interact, favorite FROM friends WHERE owner_email = ?', me.email),
         q('SELECT owner_email, can_view, can_interact FROM friends WHERE friend_email = ?', me.email),
       ]);
-      const meFull = await env.DB.prepare('SELECT m.email, m.name, m.role, m.lang, m.username, m.avatar_key, m.onboarded, m.invited_by, i.name AS invited_by_name FROM members m LEFT JOIN members i ON i.email = m.invited_by WHERE m.email = ?').bind(me.email).first();
+      const meFull = await env.DB.prepare('SELECT m.email, m.name, m.role, m.lang, m.username, m.avatar_key, m.onboarded, m.invite_quota, m.invited_by, i.name AS invited_by_name FROM members m LEFT JOIN members i ON i.email = m.invited_by WHERE m.email = ?').bind(me.email).first();
       return json({ me: meFull, members, spots, favorite_spots: favs.map((f) => f.spot_id), boards, my_grants: myGrants, grants_to_me: grantsToMe });
     }
     if (path === 'me' && method === 'PATCH') {
@@ -254,8 +275,33 @@ export async function onRequest(context) {
       return json({ ok: true });
     }
 
+    // ================= notificaciones =================
+    if (path === 'notifications' && method === 'GET') {
+      const rows = (await env.DB.prepare('SELECT id, kind, data, created_at, read_at FROM notifications WHERE email = ? ORDER BY created_at DESC LIMIT 30').bind(me.email).all()).results;
+      const q = (await env.DB.prepare('SELECT invite_quota FROM members WHERE email = ?').bind(me.email).first())?.invite_quota || 0;
+      const used = (await env.DB.prepare("SELECT COUNT(*) AS n FROM invites WHERE created_by = ? AND (used_by IS NOT NULL OR expires_at > datetime('now'))").bind(me.email).first()).n;
+      return json({
+        items: rows.map((r) => ({ ...r, data: JSON.parse(r.data || '{}') })),
+        unread: rows.filter((r) => !r.read_at).length,
+        invites_left: me.role === 'admin' ? null : Math.max(0, q - used),
+      });
+    }
+    if (path === 'notifications/read' && method === 'POST') {
+      await env.DB.prepare("UPDATE notifications SET read_at = datetime('now') WHERE email = ? AND read_at IS NULL").bind(me.email).run();
+      return json({ ok: true });
+    }
+
     // ================= invitaciones (cualquier miembro) =================
+    // cupo: cuentan las invitaciones usadas y las vigentes; las vencidas sin usar se devuelven
+    const inviteStatus = async () => {
+      const q = (await env.DB.prepare('SELECT invite_quota FROM members WHERE email = ?').bind(me.email).first())?.invite_quota || 0;
+      const used = (await env.DB.prepare("SELECT COUNT(*) AS n FROM invites WHERE created_by = ? AND (used_by IS NOT NULL OR expires_at > datetime('now'))").bind(me.email).first()).n;
+      return me.role === 'admin' ? { unlimited: true, used } : { quota: q, used, left: Math.max(0, q - used) };
+    };
+    if (path === 'invites/status' && method === 'GET') return json(await inviteStatus());
     if (path === 'invites' && method === 'POST') {
+      const st = await inviteStatus();
+      if (!st.unlimited && st.left <= 0) return err('no_invites_left', 403);
       const tk = token();
       await env.DB.prepare("INSERT INTO invites (token, created_by, expires_at) VALUES (?, ?, datetime('now', '+14 days'))").bind(tk, me.email).run();
       return json({ token: tk, url: `${url.origin}/#/invitacion/${tk}` });
@@ -264,6 +310,18 @@ export async function onRequest(context) {
       const r = await env.DB.prepare(`SELECT i.token, i.created_at, i.expires_at, i.used_at, m.name AS used_by_name FROM invites i LEFT JOIN members m ON m.email = i.used_by
         WHERE i.created_by = ? ORDER BY i.created_at DESC LIMIT 30`).bind(me.email).all();
       return json(r.results.map((x) => ({ ...x, url: `${url.origin}/#/invitacion/${x.token}` })));
+    }
+
+    // ================= permiso para invitar (admin) =================
+    if ((m = /^members\/(.+)\/invite_quota$/.exec(path)) && method === 'PUT') {
+      if (me.role !== 'admin') return err('forbidden', 403);
+      const { quota } = await request.json();
+      const n = Math.max(0, Math.min(100, parseInt(quota, 10) || 0));
+      const target = decodeURIComponent(m[1]).toLowerCase();
+      const prev = (await env.DB.prepare('SELECT invite_quota FROM members WHERE email = ?').bind(target).first())?.invite_quota || 0;
+      await env.DB.prepare('UPDATE members SET invite_quota = ?, can_invite = ? WHERE email = ?').bind(n, n > 0 ? 1 : 0, target).run();
+      if (n > prev) await notify(env, target, 'invites_granted', { n: n - prev, by: me.name }).run();
+      return json({ ok: true, quota: n });
     }
 
     // ================= restablecer clave (admin) =================

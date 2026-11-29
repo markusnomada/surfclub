@@ -30,6 +30,7 @@ async function boot() {
     myGrants: new Map(d.my_grants.map((g) => [g.friend_email, g])), grantsToMe: new Map(d.grants_to_me.map((g) => [g.owner_email, g])),
   });
   setLang(d.me.lang || 'es');
+  loadNotifications();
 }
 
 // ================= DOM =================
@@ -103,12 +104,70 @@ function loopVideo(v) {
   return el;
 }
 
+// ================= notificaciones (campana) =================
+const N = { items: [], unread: 0, invites_left: null, open: false };
+const invitesKey = () => 'sc_inv_seen_' + (S.me?.email || '');
+const invitesPending = () => N.invites_left > 0 && store.get(invitesKey(), -1) !== N.invites_left;
+const bellCount = () => N.unread + (invitesPending() ? 1 : 0);
+async function loadNotifications() {
+  if (!S.me) return;
+  try { Object.assign(N, await api('notifications')); } catch { return; }
+  document.querySelectorAll('.bell-badge').forEach((b) => { const n = bellCount(); b.textContent = n > 9 ? '9+' : n; b.hidden = !n; });
+}
+setInterval(loadNotifications, 60000);
+
+function notifItem(n) {
+  const d = n.data || {};
+  const when = h('span', { class: 'muted small' }, ago(n.created_at));
+  if (n.kind === 'reset_request') {
+    const area = h('div', {});
+    return h('li', { class: 'ni' + (n.read_at ? '' : ' unread') }, h('div', { class: 'ni-dot key', html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' }),
+      h('div', { class: 'grow' }, h('p', {}, h('strong', {}, d.name), ' ', t('n_reset_request')), when,
+        h('button', { class: 'btn small', onclick: async (e) => {
+          e.currentTarget.remove();
+          const r = await api(`members/${encodeURIComponent(d.email)}/reset`, { method: 'POST' });
+          area.replaceChildren(shareBox(r.url, t('reset_message').replace('{n}', (d.name || '').split(' ')[0])));
+        } }, t('reset_create_link')), area));
+  }
+  if (n.kind === 'invite_accepted') return h('li', { class: 'ni' + (n.read_at ? '' : ' unread') }, h('div', { class: 'ni-dot ok' }, '✓'),
+    h('div', { class: 'grow' }, h('p', {}, h('strong', {}, d.name), ' ', t('n_invite_accepted')), when));
+  if (n.kind === 'invites_granted') return h('li', { class: 'ni' + (n.read_at ? '' : ' unread') }, h('div', { class: 'ni-dot inv' }, '+'),
+    h('div', { class: 'grow' }, h('p', {}, t('n_invites_granted').replace('{by}', d.by).replace('{n}', d.n)), when, h('a', { href: '#/amigos', class: 'small ni-link' }, t('invite_now'), ' →')));
+  return null;
+}
+
+function bell() {
+  const badge = h('span', { class: 'bell-badge' });
+  const n0 = bellCount(); badge.textContent = n0 > 9 ? '9+' : n0; badge.hidden = !n0;
+  const panel = h('div', { class: 'notif-panel', hidden: true });
+  const wrap = h('div', { class: 'bell-wrap' });
+  const draw = () => panel.replaceChildren(
+    h('div', { class: 'np-head' }, h('strong', {}, t('notifications'))),
+    N.invites_left > 0 ? h('a', { class: 'np-pinned', href: '#/amigos', onclick: () => close() }, h('div', { class: 'ni-dot inv' }, '+'),
+      h('span', {}, t('n_invites_left').replace('{n}', N.invites_left)), h('span', { class: 'np-cta' }, t('invite_now'), ' →')) : null,
+    N.items.length ? h('ul', { class: 'np-list' }, N.items.map(notifItem)) : (N.invites_left > 0 ? null : h('p', { class: 'muted small np-empty' }, t('no_notifications'))));
+  const close = () => { panel.hidden = true; document.removeEventListener('click', outside); };
+  const outside = (e) => { if (!wrap.contains(e.target)) close(); };
+  const btn = h('button', { class: 'bell', 'aria-label': t('notifications'), onclick: async (e) => {
+    e.stopPropagation();
+    if (!panel.hidden) return close();
+    await loadNotifications(); draw(); panel.hidden = false;
+    setTimeout(() => document.addEventListener('click', outside), 0);
+    if (N.invites_left > 0) store.set(invitesKey(), N.invites_left);
+    if (N.unread) { api('notifications/read', { method: 'POST' }).catch(() => {}); N.unread = 0; }
+    badge.hidden = true;
+  } }, h('span', { html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>' }), badge);
+  wrap.append(btn, panel);
+  return wrap;
+}
+
 // ================= navegación =================
 function nav(active) {
   const link = (hash, key) => h('a', { href: hash, class: active === key ? 'active' : '' }, t(key));
   return h('header', { class: 'top' },
     h('a', { href: '#/', class: 'brand' }, h('span', { class: 'mark' }, '≈'), t('brand')),
     h('nav', {}, link('#/', 'nav_timeline'), link('#/subir', 'nav_upload'), link('#/amigos', 'nav_friends')),
+    bell(),
     h('a', { href: '#/perfil', class: 'me-link' + (active === 'nav_profile' ? ' active' : ''), title: t('nav_profile') }, avatar(S.me, 30)));
 }
 
@@ -756,7 +815,7 @@ function toggle(label, checked, onChange) {
 }
 function viewFriends() {
   const root = $app();
-  const invite = inviteCard();
+  const invite = S.me.role === 'admin' || S.me.invite_quota > 0 ? inviteCard() : null;
   const render = () => {
     const others = S.members.filter((m) => m.email !== S.me.email);
     others.sort((a, b) => (S.myGrants.get(b.email)?.favorite || 0) - (S.myGrants.get(a.email)?.favorite || 0) || (S.myGrants.has(b.email) - S.myGrants.has(a.email)) || a.name.localeCompare(b.name));
@@ -855,6 +914,11 @@ function viewProfile() {
     const resetBox = h('div', {});
     const memberRows = h('ul', { class: 'plain members-admin' }, S.members.filter((x) => x.email !== S.me.email).map((x) => h('li', {},
       avatar(x, 28), h('span', { class: 'grow' }, h('strong', {}, x.name), ' ', h('span', { class: 'muted small' }, x.username ? '@' + x.username : x.email.endsWith('@surfclub.local') ? '' : x.email)),
+      x.role === 'admin' ? h('span', { class: 'small muted' }, t('role_admin'), ' · ', t('unlimited')) : (() => {
+        const used = h('span', { class: 'small muted' }, t('quota_used').replace('{n}', x.invites_used || 0));
+        return h('label', { class: 'quota-edit small' }, t('invitations'), ' ',
+          h('input', { type: 'number', min: 0, max: 100, value: x.invite_quota || 0, onchange: async (e) => { const r = await api(`members/${encodeURIComponent(x.email)}/invite_quota`, { method: 'PUT', body: { quota: e.target.value } }); x.invite_quota = r.quota; e.target.value = r.quota; } }), ' ', used);
+      })(),
       h('button', { class: 'link-btn', onclick: async () => {
         const r = await api(`members/${encodeURIComponent(x.email)}/reset`, { method: 'POST' });
         resetBox.replaceChildren(h('p', { class: 'small' }, t('reset_link_for').replace('{n}', x.name)), shareBox(r.url, t('reset_message').replace('{n}', x.name.split(' ')[0])));
@@ -913,9 +977,17 @@ function shareBox(url, message) {
 
 function inviteCard() {
   const box = h('section', { class: 'card invite-card' });
-  const draw = (link) => box.replaceChildren(
-    h('div', { class: 'invite-head' }, h('div', { class: 'invite-icon' }, '+'), h('div', {}, h('strong', {}, t('invite_title')), h('p', { class: 'small muted' }, t('invite_help')))),
-    link ? shareBox(link, t('invite_message').replace('{n}', S.me.name)) : h('button', { class: 'btn', onclick: async () => { const r = await api('invites', { method: 'POST' }); draw(r.url); } }, t('invite_create')));
+  const draw = async (link) => {
+    const st = await api('invites/status').catch(() => ({ unlimited: true }));
+    const left = st.unlimited ? null : st.left;
+    box.replaceChildren(
+      h('div', { class: 'invite-head' }, h('div', { class: 'invite-icon' }, '+'),
+        h('div', { class: 'grow' }, h('strong', {}, t('invite_title')), h('p', { class: 'small muted' }, t('invite_help'))),
+        left != null ? h('span', { class: 'quota' + (left ? '' : ' empty') }, t('invites_left').replace('{n}', left).replace('{q}', st.quota)) : null),
+      link ? shareBox(link, t('invite_message').replace('{n}', S.me.name)) : null,
+      left === 0 ? h('p', { class: 'small muted' }, t('no_invites_left'))
+        : h('button', { class: link ? 'btn ghost' : 'btn', onclick: async () => { const r = await api('invites', { method: 'POST' }); draw(r.url); } }, link ? t('invite_another') : t('invite_create')));
+  };
   draw(null);
   return box;
 }
@@ -1045,7 +1117,14 @@ function loginScreen() {
   const u = h('input', { type: 'text', autocomplete: 'username', autocapitalize: 'off', required: true });
   const p = h('input', { type: 'password', autocomplete: 'current-password', required: true });
   const msg = h('p', { class: 'small err' });
-  const forgot = h('p', { class: 'small muted forgot', hidden: true }, t('forgot_help'));
+  const who = h('input', { type: 'text', placeholder: t('email_or_user'), autocapitalize: 'off' });
+  const forgotMsg = h('p', { class: 'small muted' }, t('forgot_help'));
+  const forgot = h('div', { class: 'forgot', hidden: true }, forgotMsg, who,
+    h('button', { type: 'button', class: 'btn small', onclick: async () => {
+      if (!who.value.trim()) return who.focus();
+      await api('forgot', { method: 'POST', body: { who: who.value } }).catch(() => {});
+      forgot.replaceChildren(h('p', { class: 'small ok' }, t('forgot_sent')));
+    } }, t('forgot_send')));
   $app().replaceChildren(h('main', { class: 'login' },
     h('form', { class: 'card login-card', onsubmit: async (e) => {
       e.preventDefault(); msg.textContent = '';
@@ -1056,7 +1135,7 @@ function loginScreen() {
       h('label', { class: 'field' }, h('span', {}, t('email_or_user')), u),
       h('label', { class: 'field' }, h('span', {}, t('password')), p),
       msg, h('button', { class: 'btn big' }, t('enter')),
-      h('button', { type: 'button', class: 'link-btn center', onclick: () => (forgot.hidden = !forgot.hidden) }, t('forgot')), forgot,
+      h('button', { type: 'button', class: 'link-btn center', onclick: () => { forgot.hidden = !forgot.hidden; if (!forgot.hidden) who.value = u.value; } }, t('forgot')), forgot,
       h('p', { class: 'small muted center' }, t('invite_only')))));
   u.focus();
 }
