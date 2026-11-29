@@ -831,6 +831,7 @@ async function viewDetail(id, startAt = null) {
   try { v = await api('videos/' + id); }
   catch (e) { root.replaceChildren(nav(''), h('main', { class: 'wrap' }, h('div', { class: 'card' }, e.status === 403 ? t('no_access') : t('not_found')))); return; }
   const player = h('video', { class: 'player', controls: true, playsInline: true, preload: 'metadata', poster: media(v.poster_key), src: media(v.original_key) });
+  player.muted = true; player.defaultMuted = true; player.setAttribute('muted', ''); // sin sonido por defecto; se activa desde el control del video
   if (startAt != null) player.addEventListener('loadedmetadata', () => { player.currentTime = startAt; }, { once: true });
   // cámara lenta y avance cuadro a cuadro
   const speeds = [0.25, 0.5, 1];
