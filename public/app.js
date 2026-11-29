@@ -4,7 +4,7 @@ import { loadVideo, detectSubject, computeFlags, makePreview, uploadMultipart, d
 // ================= estado y API =================
 const S = {
   me: null, members: [], spots: [], favSpots: new Set(), boards: [], myGrants: new Map(), grantsToMe: new Map(),
-  videos: null, filters: { surfer: '' }, board: { group: 'session', zoom: 220 },
+  videos: null, filters: { surfer: '', spot: '', board: '', dir: '' }, board: { group: 'session', zoom: 220 },
 };
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -183,9 +183,6 @@ function surferFilter(onChange) {
     visibleSurfers().map((m) => h('button', { class: 'chip person' + (S.filters.surfer === m.email ? ' on' : ''), onclick: () => { S.filters.surfer = m.email; onChange(); } },
       avatar(m, 20), m.email === S.me.email ? t('me') : m.name, S.myGrants.get(m.email)?.favorite ? h('span', { class: 'fav' }, '★') : null)));
 }
-async function loadVideos(force = false) { if (!S.videos || force) S.videos = await api('videos'); return S.videos; }
-const filtered = () => (S.videos || []).filter((v) => !S.filters.surfer || (v.surfer_email || v.uploader_email) === S.filters.surfer);
-
 // ================= línea de tiempo =================
 function evolutionChart(videos) {
   const pts = videos.filter((v) => v.surf_rating != null && v.recorded_at).sort((a, b) => a.recorded_at.localeCompare(b.recorded_at));
@@ -202,34 +199,107 @@ function evolutionChart(videos) {
     h('span', { class: 'legend' }, h('i', { class: 'l-surf' }), t('surf'), ' ', h('i', { class: 'l-wave' }), t('wave'))), h('div', { html: svg }));
 }
 
-function videoCard(v) {
-  const n = (v.n_general || 0);
-  const pi = (v.n_note || 0) + (v.n_rec || 0);
-  return h('a', { class: 'vcard', href: `#/v/${v.id}` },
-    h('div', { class: 'thumb' }, loopVideo(v), h('div', { class: 'overlay' }, flagChips(v.flags))),
-    h('div', { class: 'meta' },
-      h('div', { class: 'row1' }, h('span', { class: 'who' }, avatar({ name: surferName(v), avatar_key: v.surfer_avatar }, 22), h('strong', {}, surferName(v))),
-        h('span', { class: 'muted' }, fmtDate(v.recorded_at, { timeStyle: 'short' }))),
-      h('div', { class: 'row2' }, h('span', {}, t('wave'), ' ', stars(v.wave_rating)), h('span', {}, t('surf'), ' ', stars(v.surf_rating))),
-      h('div', { class: 'row3 muted' },
-        h('span', {}, [v.board_name, v.conditions?.swell_height != null ? `${v.conditions.swell_height} m · ${v.conditions.swell_period}s` : null].filter(Boolean).join(' · ')),
-        h('span', { class: 'counts' },
-          v.n_likes ? h('span', { class: v.liked ? 'liked' : '' }, '♥ ', v.n_likes) : null,
-          n ? h('span', { title: t('comments') }, '❝ ', n) : null,
-          pi ? h('span', { class: 'pi', title: t('notes_title') }, h('i', { class: 'pi-dot' }), pi) : null))));
+async function loadVideos(force = false) { if (!S.videos || force) S.videos = await api('videos'); return S.videos; }
+const ownerOf = (v) => v.surfer_email || v.uploader_email;
+const canEditV = (v) => v.uploader_email === S.me.email || v.surfer_email === S.me.email;
+function filtered() {
+  const f = S.filters;
+  return (S.videos || []).filter((v) => (!f.surfer || ownerOf(v) === f.surfer) && (!f.spot || v.spot_id === f.spot)
+    && (!f.board || (f.board === '_none' ? !v.board_id : v.board_id === f.board)) && (!f.dir || v.wave_dir === f.dir));
+}
+// frontside/backside según la postura del surfista y hacia dónde fue la ola
+function sideOf(v) {
+  if (!v.wave_dir || !['regular', 'goofy'].includes(v.surfer_stance)) return null;
+  return (v.surfer_stance === 'regular') === (v.wave_dir === 'right') ? 'frontside' : 'backside';
+}
+const dirLabel = (d) => (d === 'left' ? '← ' + t('dir_left') : d === 'right' ? t('dir_right') + ' →' : '');
+// una sesión = mismo día, misma persona, mismo spot y misma tabla
+const sessionKey = (v) => [(v.recorded_at || v.created_at).slice(0, 10), ownerOf(v), v.spot_id || '', v.board_id || ''].join('|');
+const sortSession = (list) => [...list].sort((a, b) => (b.featured || 0) - (a.featured || 0) || (a.recorded_at || '').localeCompare(b.recorded_at || '') || a.created_at.localeCompare(b.created_at));
+
+async function toggleFeatured(v, after) {
+  v.featured = v.featured ? 0 : 1;
+  await api('videos/' + v.id, { method: 'PATCH', body: { featured: v.featured } });
+  after && after();
 }
 
-function dayConditions(list) {
+function filterBar(onChange) {
+  const vids = S.videos || [];
+  const uniq = (arr) => [...new Map(arr.filter((x) => x[0]).map((x) => [x[0], x[1]])).entries()];
+  const spots = uniq(vids.map((v) => [v.spot_id, v.spot_name]));
+  const boards = uniq(vids.map((v) => [v.board_id, v.board_name]));
+  const sel = (key, label, opts) => h('label', { class: 'fsel' + (S.filters[key] ? ' on' : '') }, h('span', {}, label),
+    h('select', { onchange: (e) => { S.filters[key] = e.target.value; onChange(); } }, h('option', { value: '' }, t('all')), opts.map(([v, n]) => h('option', { value: v, selected: S.filters[key] === v }, n))));
+  const any = S.filters.spot || S.filters.board || S.filters.dir;
+  return h('div', { class: 'filters' },
+    sel('spot', t('spot'), spots),
+    sel('board', t('board'), [...boards, ['_none', t('no_board')]]),
+    sel('dir', t('wave_dir'), [['left', dirLabel('left')], ['right', dirLabel('right')]]),
+    any ? h('button', { class: 'link-btn', onclick: () => { S.filters.spot = S.filters.board = S.filters.dir = ''; onChange(); } }, t('clear_filters')) : null);
+}
+
+function videoCard(v, num, rerender) {
+  const n = (v.n_general || 0);
+  const side = sideOf(v);
+  return h('a', { class: 'vcard' + (v.featured ? ' featured' : ''), href: `#/v/${v.id}` },
+    h('div', { class: 'thumb' }, loopVideo(v),
+      h('span', { class: 'num' }, num),
+      canEditV(v) || v.featured ? h('button', { class: 'feat-btn' + (v.featured ? ' on' : ''), title: t(v.featured ? 'unfeature' : 'feature'), disabled: !canEditV(v),
+        onclick: (e) => { e.preventDefault(); e.stopPropagation(); toggleFeatured(v, rerender); } }, '★') : null,
+      h('div', { class: 'overlay' }, flagChips(v.flags))),
+    h('div', { class: 'meta' },
+      h('div', { class: 'row1' }, h('span', { class: 'muted' }, fmtDate(v.recorded_at, { timeStyle: 'short' })),
+        v.wave_dir ? h('span', { class: 'dir-chip' }, dirLabel(v.wave_dir), side ? h('small', {}, ' · ', t(side)) : null) : null),
+      h('div', { class: 'row2' }, h('span', {}, t('wave'), ' ', stars(v.wave_rating)), h('span', {}, t('surf'), ' ', stars(v.surf_rating))),
+      (v.n_likes || n) ? h('div', { class: 'row3 muted' }, h('span'), h('span', { class: 'counts' },
+        v.n_likes ? h('span', { class: v.liked ? 'liked' : '' }, '♥ ', v.n_likes) : null,
+        n ? h('span', { title: t('comments') }, '❝ ', n) : null)) : null));
+}
+
+function sessionConditions(list) {
   const v0 = list.find((v) => v.conditions && v.conditions.day) || list.find((v) => v.conditions && v.conditions.swell_height != null);
   if (!v0) return null;
   const c = v0.conditions;
-  const mine = list.find((v) => v.uploader_email === S.me.email || v.surfer_email === S.me.email);
+  const mine = list.find(canEditV);
   const onSave = mine ? async (next) => {
     await api('videos/' + mine.id, { method: 'PATCH', body: { conditions: next } });
-    for (const v of list) if (v.spot_id === mine.spot_id && (v.uploader_email === S.me.email || v.surfer_email === S.me.email)) v.conditions = next;
+    for (const v of S.videos) if (v.spot_id === mine.spot_id && canEditV(v) && (v.recorded_at || '').slice(0, 10) === (mine.recorded_at || '').slice(0, 10)) v.conditions = next;
   } : null;
   return h('details', { class: 'daycond' }, h('summary', { class: 'muted' }, condLine(c), c.wind_state ? ` (${t(WS[c.wind_state])})` : '', ' · ', h('span', { class: 'link' }, t('fc_see_day'))),
     forecastTable(c, (v0.recorded_at || '').slice(11, 16), v0.spot_id, onSave ? { onSave } : {}));
+}
+
+function sessionPostits(ordered) {
+  const all = ordered.flatMap((v, i) => (v.postits || []).map((c) => ({ ...c, num: i + 1 })));
+  if (!all.length) return null;
+  return h('div', { class: 'collage' }, all.map((c) => {
+    const rot = ((c.id.charCodeAt(0) + c.id.charCodeAt(2)) % 7) - 3;
+    return h('a', { class: `postit mini ${c.kind}`, style: `--r:${rot * 0.7}deg`, href: `#/v/${c.video_id}${c.at_seconds != null ? '?t=' + c.at_seconds : ''}` },
+      h('span', { class: 'pi-num' }, c.num),
+      c.kind === 'rec' ? h('div', { class: 'pi-head' }, avatar(c, 22), h('small', {}, c.author_name)) : null,
+      h('p', {}, c.body.length > 140 ? c.body.slice(0, 140) + '…' : c.body),
+      c.at_seconds != null ? h('span', { class: 'ts' }, '▶ ', fmtSec(c.at_seconds)) : null);
+  }));
+}
+
+function sessionBlock(list, rerender) {
+  const ordered = sortSession(list);
+  const v0 = ordered[0];
+  const times = list.map((v) => (v.recorded_at || '').slice(11, 16)).filter(Boolean).sort();
+  const board = S.boards.find((b) => b.id === v0.board_id);
+  return h('section', { class: 'session' },
+    h('header', { class: 'session-head' },
+      avatar({ name: surferName(v0), avatar_key: v0.surfer_avatar }, 40),
+      h('div', { class: 'grow' },
+        h('div', { class: 'sh-title' }, h('strong', {}, surferName(v0)), h('span', { class: 'muted' }, ' · ', v0.spot_name || '–')),
+        h('div', { class: 'sh-sub muted small' },
+          v0.board_photo ? h('img', { class: 'sh-board', src: media(v0.board_photo), alt: '' }) : null,
+          v0.board_name || t('no_board'), board && boardSpecs(board) ? ` (${boardSpecs(board)})` : '',
+          times.length ? ` · ${times[0]}${times.length > 1 && times.at(-1) !== times[0] ? '–' + times.at(-1) : ''}` : '',
+          ` · ${list.length} ${t(list.length === 1 ? 'video_1' : 'videos_n')}`))),
+    sessionConditions(list),
+    h('div', { class: 'cards' }, ordered.map((v, i) => videoCard(v, i + 1, rerender))),
+    sessionPostits(ordered));
 }
 
 async function viewTimeline() {
@@ -237,17 +307,24 @@ async function viewTimeline() {
   await loadVideos();
   const render = () => {
     const vids = filtered();
-    const groups = new Map();
-    for (const v of vids) { const day = (v.recorded_at || v.created_at).slice(0, 10); if (!groups.has(day)) groups.set(day, []); groups.get(day).push(v); }
+    const days = new Map();
+    for (const v of vids) {
+      const day = (v.recorded_at || v.created_at).slice(0, 10);
+      if (!days.has(day)) days.set(day, new Map());
+      const sk = sessionKey(v), ss = days.get(day);
+      if (!ss.has(sk)) ss.set(sk, []);
+      ss.get(sk).push(v);
+    }
     root.replaceChildren(nav('nav_timeline'), h('main', { class: 'wrap' },
       surferFilter(render),
+      filterBar(render),
       S.filters.surfer ? evolutionChart(vids) : null,
-      vids.length ? h('div', { class: 'timeline' }, [...groups].map(([day, list]) => h('section', { class: 'day' },
+      vids.length ? h('div', { class: 'timeline' }, [...days].map(([day, sessions]) => h('section', { class: 'day' },
         h('div', { class: 'dot' }),
-        h('h2', {}, h('span', { class: 'cap' }, fmtDate(day + 'T12:00', { dateStyle: 'full' })), h('span', { class: 'muted' }, ' · ', [...new Set(list.map((v) => v.spot_name).filter(Boolean))].join(', '))),
-        dayConditions(list),
-        h('div', { class: 'cards' }, list.map(videoCard)))))
-        : h('div', { class: 'empty card' }, t('empty'), ' ', h('a', { href: '#/subir' }, t('nav_upload'), ' →'))));
+        h('h2', { class: 'day-title' }, h('span', { class: 'cap' }, fmtDate(day + 'T12:00', { dateStyle: 'full' })),
+          sessions.size > 1 ? h('span', { class: 'muted small' }, ` · ${sessions.size} ${t('sessions_n')}`) : null),
+        [...sessions.values()].map((list) => sessionBlock(list, render)))))
+        : h('div', { class: 'empty card' }, (S.videos || []).length ? t('no_match') : t('empty'), ' ', (S.videos || []).length ? null : h('a', { href: '#/subir' }, t('nav_upload'), ' →'))));
   };
   render();
 }
@@ -473,6 +550,15 @@ function loopRange(player, sel, onChange) {
   return box;
 }
 
+// ================= selector izquierda / derecha =================
+function dirInput(value, onChange) {
+  const box = h('div', { class: 'seg' });
+  const draw = () => box.replaceChildren(['left', 'right'].map((d) => h('button', { type: 'button', class: value === d ? 'on' : '',
+    onclick: () => { value = value === d ? null : d; onChange(value); draw(); } }, dirLabel(d))));
+  draw();
+  return box;
+}
+
 // ================= subir: una sesión = un día =================
 function viewUpload() {
   const root = $app();
@@ -573,6 +659,9 @@ function viewUpload() {
       h('div', { class: 'rate-row' },
         h('div', { class: 'field' }, h('span', {}, t('rating_wave')), starInput(it.wave_rating, (n) => (it.wave_rating = n))),
         h('div', { class: 'field' }, h('span', {}, t('rating_surf')), starInput(it.surf_rating, (n) => (it.surf_rating = n)))),
+      h('div', { class: 'rate-row' },
+        h('div', { class: 'field' }, h('span', {}, t('wave_dir')), dirInput(it.wave_dir, (d) => (it.wave_dir = d))),
+        h('div', { class: 'field' }, h('span', {}, t('feature')), (() => { const b = h('button', { type: 'button', class: 'feat-toggle', onclick: () => { it.featured = !it.featured; b.classList.toggle('on', it.featured); } }, '★ ', t('feature_short')); return b; })())),
       dynamic, noteBox));
     it.draw();
     return el;
@@ -629,7 +718,7 @@ function viewUpload() {
     it.status = 'uploading'; it.progress = 0; it.draw();
     const ext = (it.file.name.split('.').pop() || 'mp4').toLowerCase();
     const body = { surfer_email: shared.surfer_email || null, surfer_name: shared.surfer_email ? null : shared.surfer_name, spot_id: shared.spot_id, board_id: shared.board_id || null,
-      recorded_at: recordedAt(it), conditions: shared.conditions ? applySlot(shared.conditions, videoTime(it)) : undefined, wave_rating: it.wave_rating, surf_rating: it.surf_rating, note: it.note,
+      recorded_at: recordedAt(it), conditions: shared.conditions ? applySlot(shared.conditions, videoTime(it)) : undefined, wave_rating: it.wave_rating, surf_rating: it.surf_rating, wave_dir: it.wave_dir || null, featured: it.featured ? 1 : 0, note: it.note,
       ...(it.meta || {}), subject_ratio: it.ratio ?? null, flags: it.flags, highlight_at: it.loop.start, loop_end: it.loop.end };
     const res = await fetch('/api/videos', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ext': ext }, body: JSON.stringify(body) });
     const { id, keys, error } = await res.json(); if (!id) throw new Error(error || res.status);
@@ -711,12 +800,23 @@ function postit(c, canDelete, onDelete) {
       canDelete ? h('button', { class: 'icon-btn', title: t('delete'), onclick: onDelete }, '✕') : null));
 }
 
-async function viewDetail(id) {
+async function viewDetail(id, startAt = null) {
   const root = $app(); root.replaceChildren(nav(''), h('main', { class: 'wrap' }, h('p', { class: 'muted' }, t('loading'))));
   let v;
   try { v = await api('videos/' + id); }
   catch (e) { root.replaceChildren(nav(''), h('main', { class: 'wrap' }, h('div', { class: 'card' }, e.status === 403 ? t('no_access') : t('not_found')))); return; }
   const player = h('video', { class: 'player', controls: true, playsInline: true, preload: 'metadata', poster: media(v.poster_key), src: media(v.original_key) });
+  if (startAt != null) player.addEventListener('loadedmetadata', () => { player.currentTime = startAt; }, { once: true });
+  // cámara lenta y avance cuadro a cuadro
+  const speeds = [0.25, 0.5, 1];
+  const speedBar = h('div', { class: 'speed-bar' });
+  const drawSpeed = () => speedBar.replaceChildren(h('span', { class: 'small muted' }, t('speed')),
+    speeds.map((r) => h('button', { class: 'chip' + (player.playbackRate === r ? ' on' : ''), onclick: () => { player.playbackRate = r; player.defaultPlaybackRate = r; drawSpeed(); } }, r === 1 ? '1x' : r + 'x')),
+    h('span', { class: 'sb-sep' }),
+    h('button', { class: 'chip', title: t('frame_back'), onclick: () => { player.pause(); player.currentTime = Math.max(0, player.currentTime - 1 / 30); } }, '‹ 1'),
+    h('button', { class: 'chip', title: t('frame_fwd'), onclick: () => { player.pause(); player.currentTime = player.currentTime + 1 / 30; } }, '1 ›'));
+  player.addEventListener('ratechange', drawSpeed);
+  drawSpeed();
   seekPlayer = (s) => { player.currentTime = s; player.play(); };
   const canDel = (c) => c.author_email === S.me.email || v.can_edit;
 
@@ -792,6 +892,8 @@ async function viewDetail(id) {
     (() => { const bb = S.boards.find((x) => x.id === v.board_id); const sp = bb && boardSpecs(bb); return sp ? h('div', { class: 'muted small board-specs' }, sp) : null; })(),
     h('div', { class: 'kv' }, h('span', {}, t('wave')), stars(v.wave_rating, 'big')),
     h('div', { class: 'kv' }, h('span', {}, t('surf')), stars(v.surf_rating, 'big')),
+    v.wave_dir ? h('div', { class: 'kv' }, h('span', {}, t('wave_dir')), h('b', {}, dirLabel(v.wave_dir), sideOf(v) ? ` · ${t(sideOf(v))}` : '')) : null,
+    v.can_edit ? h('button', { class: 'feat-toggle wide' + (v.featured ? ' on' : ''), onclick: async () => { await toggleFeatured(v); S.videos = null; renderSide(); } }, '★ ', t(v.featured ? 'featured_on' : 'feature')) : v.featured ? h('p', { class: 'small feat-note' }, '★ ', t('featured_on')) : null,
     (v.flags || []).length ? h('div', { class: 'flags-help' }, flagChips(v.flags, true)) : null,
     h('h3', {}, t('conditions')), conditionsPanel(v.conditions),
     v.can_edit ? h('div', { class: 'actions' },
@@ -800,13 +902,14 @@ async function viewDetail(id) {
       h('button', { class: 'btn danger', onclick: async () => { if (!confirm(t('confirm_delete'))) return; await api('videos/' + v.id, { method: 'DELETE' }); S.videos = null; location.hash = '#/'; } }, t('delete'))) : null);
 
   function editForm() {
-    const val = { recorded_at: v.recorded_at, spot_id: v.spot_id, board_id: v.board_id, wave_rating: v.wave_rating, surf_rating: v.surf_rating };
+    const val = { recorded_at: v.recorded_at, spot_id: v.spot_id, board_id: v.board_id, wave_rating: v.wave_rating, surf_rating: v.surf_rating, wave_dir: v.wave_dir };
     side.replaceChildren(h('h3', {}, t('edit')),
       h('label', { class: 'field' }, h('span', {}, t('date')), h('input', { type: 'datetime-local', value: val.recorded_at || '', onchange: (e) => (val.recorded_at = e.target.value.slice(0, 16)) })),
       h('div', { class: 'field' }, h('span', {}, t('spot')), spotPicker(val.spot_id, (sid) => (val.spot_id = sid))),
       h('div', { class: 'field' }, h('span', {}, t('board')), boardPicker(() => v.surfer_email || v.uploader_email, val.board_id, (bid) => (val.board_id = bid))),
       h('div', { class: 'field' }, h('span', {}, t('rating_wave')), starInput(val.wave_rating, (n) => (val.wave_rating = n))),
       h('div', { class: 'field' }, h('span', {}, t('rating_surf')), starInput(val.surf_rating, (n) => (val.surf_rating = n))),
+      h('div', { class: 'field' }, h('span', {}, t('wave_dir')), dirInput(val.wave_dir, (d) => (val.wave_dir = d))),
       h('div', { class: 'actions' },
         h('button', { class: 'btn', onclick: async () => { await api('videos/' + v.id, { method: 'PATCH', body: val }); S.videos = null; viewDetail(v.id); } }, t('save')),
         h('button', { class: 'btn ghost', onclick: renderSide }, t('cancel'))));
@@ -835,7 +938,7 @@ async function viewDetail(id) {
   renderAll(); renderSide();
   root.replaceChildren(nav(''), h('main', { class: 'wrap detail' },
     h('a', { href: '#/', class: 'back' }, '← ', t('back')),
-    h('div', { class: 'dgrid' }, h('div', {}, player, v.can_edit ? loopEditor : null, likeBox,
+    h('div', { class: 'dgrid' }, h('div', {}, player, speedBar, v.can_edit ? loopEditor : null, likeBox,
       v.conditions?.day ? h('details', { class: 'fc-details' }, h('summary', {}, t('fc_title'), ' · ', h('span', { class: 'muted small' }, condLine(v.conditions))), forecastTable(v.conditions, (v.recorded_at || '').slice(11, 16), v.spot_id, v.can_edit ? { onSave: async (next) => { await api('videos/' + v.id, { method: 'PATCH', body: { conditions: next } }); v.conditions = next; S.videos = null; renderSide(); } } : {})) : null,
       boardEl, commentsEl), side)));
 }
@@ -973,7 +1076,14 @@ function viewProfile() {
 
     h('section', { class: 'card' }, h('h3', {}, t('my_boards')), boardsBox),
 
-    h('section', { class: 'card' }, h('h3', {}, t('my_body')), h('p', { class: 'small muted' }, t('my_body_help')), metricsBox),
+    h('section', { class: 'card' }, h('h3', {}, t('my_body')), h('p', { class: 'small muted' }, t('my_body_help')),
+      h('div', { class: 'field' }, h('span', {}, t('stance')), (() => {
+        const box = h('div', { class: 'seg' });
+        const draw = () => box.replaceChildren(['regular', 'goofy', 'both'].map((st) => h('button', { type: 'button', class: S.me.stance === st ? 'on' : '',
+          onclick: async () => { S.me.stance = S.me.stance === st ? null : st; await api('me', { method: 'PATCH', body: { stance: S.me.stance } }); S.videos = null; draw(); } }, t('stance_' + st))));
+        draw(); return box;
+      })(), h('small', { class: 'muted' }, t('stance_help'))),
+      metricsBox),
 
     h('section', { class: 'card' }, h('h3', {}, t('my_spots')), h('p', { class: 'small muted' }, t('my_spots_help')),
       h('div', { class: 'chips' }, S.spots.map(spotChip)),
@@ -1179,7 +1289,7 @@ async function route() {
   const hash = location.hash || '#/';
   let m;
   try {
-    if ((m = /^#\/v\/([a-f0-9]{16})/.exec(hash))) return await viewDetail(m[1]);
+    if ((m = /^#\/v\/([a-f0-9]{16})(?:\?t=([\d.]+))?/.exec(hash))) return await viewDetail(m[1], m[2] ? Number(m[2]) : null);
     if (hash.startsWith('#/subir')) return viewUpload();
     if (hash.startsWith('#/amigos')) return viewFriends();
     if (hash.startsWith('#/perfil')) return viewProfile();

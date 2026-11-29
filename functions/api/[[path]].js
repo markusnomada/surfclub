@@ -10,7 +10,7 @@ const clampRating = (v) => (v === null || v === undefined || v === '' ? null : M
 const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
 const VIDEO_FIELDS = ['surfer_email', 'surfer_name', 'board_id', 'spot_id', 'recorded_at', 'wave_rating', 'surf_rating',
-  'duration', 'width', 'height', 'size_bytes', 'subject_ratio', 'flags', 'highlight_at', 'loop_end'];
+  'duration', 'width', 'height', 'size_bytes', 'subject_ratio', 'flags', 'highlight_at', 'loop_end', 'featured', 'wave_dir'];
 
 function cleanVideoInput(body) {
   const v = {};
@@ -20,6 +20,8 @@ function cleanVideoInput(body) {
   if ('flags' in v) v.flags = JSON.stringify(Array.isArray(v.flags) ? v.flags.slice(0, 10) : []);
   if ('recorded_at' in v && v.recorded_at && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v.recorded_at)) delete v.recorded_at;
   if (typeof v.surfer_name === 'string') v.surfer_name = v.surfer_name.slice(0, 80);
+  if ('featured' in v) v.featured = v.featured ? 1 : 0;
+  if ('wave_dir' in v && !['left', 'right'].includes(v.wave_dir)) v.wave_dir = null;
   for (const k of Object.keys(v)) if (v[k] === '') v[k] = null;
   return v;
 }
@@ -96,7 +98,7 @@ function parseVideo(row) {
 }
 
 const VIDEO_SELECT = `SELECT v.*, s.name AS spot_name, b.name AS board_name, b.photo_key AS board_photo,
-  mm.name AS surfer_member_name, mm.avatar_key AS surfer_avatar,
+  mm.name AS surfer_member_name, mm.avatar_key AS surfer_avatar, mm.stance AS surfer_stance,
   (SELECT COUNT(*) FROM comments c WHERE c.video_id = v.id AND c.kind = 'general') AS n_general,
   (SELECT COUNT(*) FROM comments c WHERE c.video_id = v.id AND c.kind = 'rec') AS n_rec,
   (SELECT COUNT(*) FROM comments c WHERE c.video_id = v.id AND c.kind = 'note') AS n_note,
@@ -236,13 +238,14 @@ export async function onRequest(context) {
         q('SELECT friend_email, can_view, can_interact, favorite FROM friends WHERE owner_email = ?', me.email),
         q('SELECT owner_email, can_view, can_interact FROM friends WHERE friend_email = ?', me.email),
       ]);
-      const meFull = await env.DB.prepare('SELECT m.email, m.name, m.role, m.lang, m.username, m.avatar_key, m.onboarded, m.invite_quota, m.invited_by, i.name AS invited_by_name FROM members m LEFT JOIN members i ON i.email = m.invited_by WHERE m.email = ?').bind(me.email).first();
+      const meFull = await env.DB.prepare('SELECT m.email, m.name, m.role, m.lang, m.username, m.avatar_key, m.stance, m.onboarded, m.invite_quota, m.invited_by, i.name AS invited_by_name FROM members m LEFT JOIN members i ON i.email = m.invited_by WHERE m.email = ?').bind(me.email).first();
       return json({ me: meFull, members, spots, favorite_spots: favs.map((f) => f.spot_id), boards, my_grants: myGrants, grants_to_me: grantsToMe });
     }
     if (path === 'me' && method === 'PATCH') {
       const b = await request.json();
       if ('onboarded' in b) await env.DB.prepare('UPDATE members SET onboarded = ? WHERE email = ?').bind(b.onboarded ? 1 : 0, me.email).run();
       if (b.lang && ['es', 'en', 'pt'].includes(b.lang)) await env.DB.prepare('UPDATE members SET lang = ? WHERE email = ?').bind(b.lang, me.email).run();
+      if ('stance' in b) await env.DB.prepare('UPDATE members SET stance = ? WHERE email = ?').bind(['regular', 'goofy', 'both'].includes(b.stance) ? b.stance : null, me.email).run();
       if (b.name) await env.DB.prepare('UPDATE members SET name = ? WHERE email = ?').bind(String(b.name).slice(0, 60), me.email).run();
       if (b.password) {
         if (String(b.password).length < 6) return err('short_password');
@@ -439,7 +442,12 @@ export async function onRequest(context) {
       const surfer = url.searchParams.get('surfer');
       if (surfer) { where.push(`COALESCE(v.surfer_email, v.uploader_email) = ?${binds.length + 1}`); binds.push(surfer); }
       const rows = await env.DB.prepare(`${VIDEO_SELECT} WHERE ${where.join(' AND ')} ORDER BY v.recorded_at DESC, v.created_at DESC LIMIT 500`).bind(...binds).all();
-      return json(rows.results.map(parseVideo));
+      const pis = await env.DB.prepare(`SELECT c.id, c.video_id, c.kind, c.body, c.at_seconds, c.author_email, mm2.name AS author_name, mm2.avatar_key AS author_avatar
+        FROM comments c JOIN videos v ON v.id = c.video_id LEFT JOIN members mm2 ON mm2.email = c.author_email
+        WHERE c.kind IN ('note', 'rec') AND v.status = 'ready' AND ${VISIBLE_SQL} ORDER BY c.created_at`).bind(me.email).all();
+      const byVideo = {};
+      for (const c of pis.results) (byVideo[c.video_id] = byVideo[c.video_id] || []).push(c);
+      return json(rows.results.map((r) => ({ ...parseVideo(r), postits: byVideo[r.id] || [] })));
     }
     if (path === 'videos' && method === 'POST') {
       const raw = await request.json();

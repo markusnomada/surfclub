@@ -437,3 +437,47 @@ table.metrics td { padding: 6px 4px; border-bottom: 1px dashed var(--line); }
 .ni-link { display: block; margin-top: 4px; }
 .up-prog { display: grid; gap: 4px; }
 .up-prog progress { margin: 0; }
+
+/* ---------- v7: sesiones, numeración, destacados, filtros, post-its ---------- */
+.day { margin-bottom: 64px; }
+.day-title { margin-bottom: 18px; }
+.session { background: rgba(255,255,255,.6); border: 1px solid #e4e9e6; border-radius: 20px; padding: 18px; margin-bottom: 36px; display: grid; gap: 14px; }
+.session + .session { position: relative; }
+.session + .session::before { content: ""; position: absolute; left: 18px; right: 18px; top: -19px; border-top: 2px dashed #d3dbd8; }
+.session-head { display: flex; gap: 12px; align-items: center; }
+.sh-title { font-size: 1.02rem; }
+.sh-sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.sh-board { width: 22px; height: 22px; border-radius: 5px; object-fit: cover; }
+.session .daycond { margin: 0; }
+.thumb .num { position: absolute; left: 8px; bottom: 8px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: rgba(14,42,51,.85); color: #fff; font-weight: 700; font-size: .85rem; display: grid; place-items: center; }
+.thumb .overlay { left: 8px; top: 8px; }
+.feat-btn { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(14,42,51,.55); color: rgba(255,255,255,.75); font-size: 1rem; cursor: pointer; display: grid; place-items: center; }
+.feat-btn.on { background: var(--sun); color: var(--ink); }
+.feat-btn:disabled { cursor: default; }
+.vcard.featured { box-shadow: 0 0 0 2px var(--sun), var(--shadow); }
+.dir-chip { font-size: .78rem; font-weight: 600; color: var(--ink-2); background: var(--foam); padding: 2px 8px; border-radius: 999px; }
+.dir-chip small { font-weight: 400; color: var(--muted); }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: -4px 0 18px; }
+.fsel { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 2px 4px 2px 12px; font-size: .85rem; }
+.fsel span { color: var(--muted); }
+.fsel select { border: 0; width: auto; padding: 5px 6px; background: transparent; font-size: .85rem; }
+.fsel.on { border-color: var(--sea); box-shadow: 0 0 0 1px var(--sea) inset; }
+.collage { display: flex; flex-wrap: wrap; gap: 14px; padding: 6px 2px 2px; }
+.postit.mini { width: 180px; min-height: 96px; padding: 12px 12px 10px; color: var(--ink); text-decoration: none; font-size: .85rem; transition: transform .15s; }
+.postit.mini:hover { transform: rotate(0deg) scale(1.03); }
+.postit.mini p { font-size: .85rem; }
+.pi-num { position: absolute; top: -9px; left: -9px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 700; font-size: .78rem; display: grid; place-items: center; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
+.postit.mini .pi-head small { display: inline; text-transform: none; letter-spacing: 0; font-size: .78rem; font-weight: 600; color: #2c6e57; }
+.postit.mini .ts { align-self: flex-start; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+.seg button { border: 0; background: none; padding: 7px 12px; font: inherit; font-size: .88rem; cursor: pointer; color: var(--ink); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--ink); color: #fff; }
+.feat-toggle { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 7px 12px; font: inherit; font-size: .88rem; cursor: pointer; color: var(--muted); }
+.feat-toggle.on { background: #fff4d6; border-color: var(--sun); color: #8a5a00; font-weight: 600; }
+.feat-toggle.wide { width: 100%; margin-top: 10px; }
+.feat-note { color: #8a5a00; }
+.speed-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.speed-bar .chip { padding: 4px 10px; }
+.sb-sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+@media (max-width: 860px) { .postit.mini { width: calc(50% - 8px); } .session { padding: 12px; } }
