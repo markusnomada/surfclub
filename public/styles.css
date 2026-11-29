@@ -362,3 +362,47 @@ table.metrics td { padding: 6px 4px; border-bottom: 1px dashed var(--line); }
 .loop-editor[hidden] { display: none; }
 .side .actions { flex-wrap: wrap; }
 .side .actions .btn { white-space: nowrap; padding: 9px 12px; }
+
+/* ---------- v6: invitaciones, registro y bienvenida ---------- */
+.center { text-align: center; justify-self: center; }
+.login-form { display: grid; gap: 12px; }
+.show-pw { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--muted); font-weight: 400; }
+.forgot { background: var(--foam); padding: 10px 12px; border-radius: 10px; margin: 0; }
+.forgot[hidden] { display: none; }
+.invited-by { display: flex; align-items: center; gap: 12px; background: var(--foam); padding: 10px 14px; border-radius: 12px; }
+.invited-by p { margin: 0; }
+.invite-card { display: grid; gap: 12px; border: 1px solid #cfe4df; }
+.invite-head { display: flex; gap: 12px; align-items: flex-start; }
+.invite-head p { margin: 2px 0 0; }
+.invite-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--sun); color: var(--ink); display: grid; place-items: center; font-size: 1.4rem; font-weight: 700; flex: none; }
+.share-box { display: grid; gap: 8px; }
+.share-box input { font-size: .82rem; color: var(--ink-2); background: var(--foam); }
+.share-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn.wa { background: #1f8f5a; text-decoration: none; display: inline-flex; align-items: center; }
+.btn.wa:hover { background: #18774a; }
+.members-admin li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.ob { position: fixed; inset: 0; z-index: 100; background: rgba(9, 28, 34, .72); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 16px; animation: obIn .25s ease-out; }
+.ob.out { opacity: 0; transition: opacity .25s; }
+@keyframes obIn { from { opacity: 0; } }
+.ob-card { width: min(460px, 100%); background: #fff; border-radius: 24px; padding: 18px 20px 20px; box-shadow: 0 30px 80px rgba(0,0,0,.35); display: grid; gap: 14px; }
+.ob-top { display: flex; align-items: center; gap: 14px; }
+.ob-progress { flex: 1; display: flex; gap: 5px; }
+.ob-progress span { flex: 1; height: 4px; border-radius: 2px; background: #e2e8e6; transition: background .3s; }
+.ob-progress span.on { background: var(--sea); }
+.ob-skip { color: var(--muted); }
+.ob-slide { display: grid; gap: 10px; animation: obSlide .35s ease-out; }
+@keyframes obSlide { from { opacity: 0; transform: translateX(18px); } }
+.ob-slide h2 { font-size: 1.45rem; margin: 6px 0 0; letter-spacing: -.01em; }
+.ob-slide p { margin: 0; color: var(--ink-2); line-height: 1.5; }
+.ob-illu .ob-art { width: 100%; height: auto; display: block; border-radius: 18px; }
+.ob-wave { animation: obWave 4s ease-in-out infinite alternate; }
+.ob-wave.w2 { animation-duration: 5s; }
+@keyframes obWave { to { transform: translateX(-12px); } }
+.ob-float { animation: obFloat 3s ease-in-out infinite alternate; }
+@keyframes obFloat { to { transform: translateY(-5px); } }
+.ob-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ob-final { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { .ob-wave, .ob-float, .ob-slide, .ob { animation: none; } }
+@media (max-width: 520px) { .ob { padding: 0; place-items: stretch; } .ob-card { border-radius: 0; align-content: space-between; } }

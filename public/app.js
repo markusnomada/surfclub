@@ -756,6 +756,7 @@ function toggle(label, checked, onChange) {
 }
 function viewFriends() {
   const root = $app();
+  const invite = inviteCard();
   const render = () => {
     const others = S.members.filter((m) => m.email !== S.me.email);
     others.sort((a, b) => (S.myGrants.get(b.email)?.favorite || 0) - (S.myGrants.get(a.email)?.favorite || 0) || (S.myGrants.has(b.email) - S.myGrants.has(a.email)) || a.name.localeCompare(b.name));
@@ -767,6 +768,7 @@ function viewFriends() {
     };
     root.replaceChildren(nav('nav_friends'), h('main', { class: 'wrap narrow' },
       h('h1', {}, t('friends_title')), h('p', { class: 'muted' }, t('friends_help')),
+      invite,
       others.length ? others.map((m) => {
         const g = S.myGrants.get(m.email);
         const theirs = S.grantsToMe.get(m.email);
@@ -850,7 +852,14 @@ function viewProfile() {
     const nm = h('input', { type: 'text', placeholder: t('name') });
     const rl = h('select', {}, ['member', 'coach', 'admin'].map((r) => h('option', { value: r }, t('role_' + r))));
     const amsg = h('p', { class: 'small muted' });
-    return h('section', { class: 'card' }, h('h3', {}, t('admin_users')),
+    const resetBox = h('div', {});
+    const memberRows = h('ul', { class: 'plain members-admin' }, S.members.filter((x) => x.email !== S.me.email).map((x) => h('li', {},
+      avatar(x, 28), h('span', { class: 'grow' }, h('strong', {}, x.name), ' ', h('span', { class: 'muted small' }, x.username ? '@' + x.username : x.email.endsWith('@surfclub.local') ? '' : x.email)),
+      h('button', { class: 'link-btn', onclick: async () => {
+        const r = await api(`members/${encodeURIComponent(x.email)}/reset`, { method: 'POST' });
+        resetBox.replaceChildren(h('p', { class: 'small' }, t('reset_link_for').replace('{n}', x.name)), shareBox(r.url, t('reset_message').replace('{n}', x.name.split(' ')[0])));
+      } }, t('reset_password')))));
+    return h('section', { class: 'card' }, h('h3', {}, t('admin_members')), memberRows, resetBox, h('h3', {}, t('admin_users')),
       h('p', { class: 'small muted' }, t('admin_help')),
       h('form', { class: 'inline', onsubmit: async (e) => {
         e.preventDefault();
@@ -865,7 +874,7 @@ function viewProfile() {
       h('div', { class: 'grow' },
         h('form', { class: 'inline', onsubmit: async (e) => { e.preventDefault(); await api('me', { method: 'PATCH', body: { name: nameIn.value } }); S.me.name = nameIn.value; const mm = memberBy(S.me.email); if (mm) mm.name = nameIn.value; msg.textContent = t('saved'); } },
           nameIn, h('button', { class: 'btn small' }, t('save'))),
-        h('p', { class: 'muted small' }, '@', S.me.username), msg)),
+        h('p', { class: 'muted small' }, S.me.username ? '@' + S.me.username : S.me.email), msg)),
 
     h('section', { class: 'card' }, h('h3', {}, t('my_boards')), boardsBox),
 
@@ -885,8 +894,149 @@ function viewProfile() {
       h('label', { class: 'field' }, h('span', {}, t('language')), langSel),
       h('form', { class: 'inline', onsubmit: async (e) => { e.preventDefault(); try { await api('me', { method: 'PATCH', body: { password: newPw.value } }); newPw.value = ''; msg.textContent = t('saved'); } catch { msg.textContent = t('err_short_password'); } } },
         newPw, h('button', { class: 'btn small' }, t('change_password'))),
-      h('p', {}, h('button', { class: 'btn ghost', onclick: async () => { await api('logout', { method: 'POST' }); location.reload(); } }, t('logout')))),
+      h('p', { class: 'row-btns' }, h('button', { class: 'btn ghost', onclick: () => showOnboarding(true) }, t('ob_again')),
+        h('button', { class: 'btn ghost', onclick: async () => { await api('logout', { method: 'POST' }); location.hash = '#/'; location.reload(); } }, t('logout')))),
     admin));
+}
+
+// ================= compartir enlaces (invitación / nueva clave) =================
+function shareBox(url, message) {
+  const copied = h('span', { class: 'small ok' });
+  const input = h('input', { type: 'text', value: url, readOnly: true, onclick: (e) => e.target.select() });
+  return h('div', { class: 'share-box' }, input,
+    h('div', { class: 'share-actions' },
+      h('button', { class: 'btn small', onclick: async () => { try { await navigator.clipboard.writeText(url); } catch { input.select(); document.execCommand('copy'); } copied.textContent = t('copied'); } }, t('copy_link')),
+      h('a', { class: 'btn small wa', href: `https://wa.me/?text=${encodeURIComponent(message + ' ' + url)}`, target: '_blank', rel: 'noopener' }, t('share_whatsapp')),
+      navigator.share ? h('button', { class: 'btn small ghost', onclick: () => navigator.share({ text: message, url }).catch(() => {}) }, t('share')) : null,
+      copied));
+}
+
+function inviteCard() {
+  const box = h('section', { class: 'card invite-card' });
+  const draw = (link) => box.replaceChildren(
+    h('div', { class: 'invite-head' }, h('div', { class: 'invite-icon' }, '+'), h('div', {}, h('strong', {}, t('invite_title')), h('p', { class: 'small muted' }, t('invite_help')))),
+    link ? shareBox(link, t('invite_message').replace('{n}', S.me.name)) : h('button', { class: 'btn', onclick: async () => { const r = await api('invites', { method: 'POST' }); draw(r.url); } }, t('invite_create')));
+  draw(null);
+  return box;
+}
+
+// ================= pantallas públicas: aceptar invitación y nueva clave =================
+function publicShell(...kids) {
+  setLang(['es', 'en', 'pt'].includes((navigator.language || 'es').slice(0, 2)) ? (navigator.language || 'es').slice(0, 2) : 'es');
+  $app().replaceChildren(h('main', { class: 'login' }, h('div', { class: 'card login-card' }, h('div', { class: 'login-mark' }, '≈'), ...kids)));
+}
+async function signupScreen(tk) {
+  setLang('es');
+  let inv;
+  try { inv = await api('invite/' + tk); }
+  catch { return publicShell(h('h1', {}, t('invite_invalid_title')), h('p', { class: 'muted' }, t('invite_invalid')), h('a', { class: 'btn big', href: '#/' }, t('enter'))); }
+  const v = { name: '', email: '', password: '' };
+  const msg = h('p', { class: 'small err' });
+  const pw = h('input', { type: 'password', autocomplete: 'new-password', minLength: 6, required: true, oninput: (e) => (v.password = e.target.value) });
+  publicShell(
+    h('div', { class: 'invited-by' }, avatar({ name: inv.inviter_name, avatar_key: inv.inviter_avatar }, 52), h('p', {}, h('strong', {}, inv.inviter_name), ' ', t('invites_you'))),
+    h('h1', {}, t('signup_title')),
+    h('form', { class: 'login-form', onsubmit: async (e) => {
+      e.preventDefault(); msg.textContent = '';
+      try { await api('signup', { method: 'POST', body: { token: tk, ...v } }); location.hash = '#/'; await boot(); route(); }
+      catch (x) { msg.textContent = t('err_' + x.message); }
+    } },
+      h('label', { class: 'field' }, h('span', {}, t('your_name')), h('input', { type: 'text', autocomplete: 'name', required: true, oninput: (e) => (v.name = e.target.value) })),
+      h('label', { class: 'field' }, h('span', {}, t('email')), h('input', { type: 'email', autocomplete: 'email', required: true, oninput: (e) => (v.email = e.target.value) })),
+      h('label', { class: 'field' }, h('span', {}, t('password')), pw,
+        h('label', { class: 'small show-pw' }, h('input', { type: 'checkbox', onchange: (e) => (pw.type = e.target.checked ? 'text' : 'password') }), ' ', t('show_password'))),
+      msg, h('button', { class: 'btn big' }, t('signup_cta'))),
+    h('p', { class: 'small muted center' }, t('have_account'), ' ', h('a', { href: '#/' }, t('enter'))));
+}
+async function resetScreen(tk) {
+  setLang('es');
+  let r;
+  try { r = await api('reset/' + tk); }
+  catch { return publicShell(h('h1', {}, t('reset_invalid_title')), h('p', { class: 'muted' }, t('reset_invalid')), h('a', { class: 'btn big', href: '#/' }, t('enter'))); }
+  const pw = h('input', { type: 'password', autocomplete: 'new-password', minLength: 6, required: true });
+  const msg = h('p', { class: 'small err' });
+  publicShell(h('h1', {}, t('reset_title').replace('{n}', r.name)), h('p', { class: 'muted small' }, t('reset_help')),
+    h('form', { class: 'login-form', onsubmit: async (e) => {
+      e.preventDefault();
+      try { await api('reset', { method: 'POST', body: { token: tk, password: pw.value } }); location.hash = '#/'; await boot(); route(); }
+      catch (x) { msg.textContent = t('err_' + x.message); }
+    } }, h('label', { class: 'field' }, h('span', {}, t('new_password')), pw), msg, h('button', { class: 'btn big' }, t('save'))));
+}
+
+// ================= bienvenida (primera vez) =================
+function onboardingIllustration(i) {
+  const svg = [
+    // 1. ola
+    `<svg viewBox="0 0 320 180" class="ob-art"><defs><linearGradient id="ob-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f1e7"/><stop offset="1" stop-color="#e9f1ef"/></linearGradient></defs>
+      <rect width="320" height="180" rx="18" fill="url(#ob-sky)"/><circle cx="250" cy="52" r="22" fill="#f2b866"/>
+      <path class="ob-wave w1" d="M0 120 C40 95 80 95 120 120 S200 145 240 120 S300 95 320 110 V180 H0Z" fill="#2a7f8c"/>
+      <path class="ob-wave w2" d="M0 140 C50 120 90 125 130 140 S210 160 250 142 S300 128 320 135 V180 H0Z" fill="#1d4652"/>
+      <path d="M150 98 l28 -10 l-4 6 z" fill="#0e2a33"/></svg>`,
+    // 2. subir sesión
+    `<svg viewBox="0 0 320 180" class="ob-art"><rect width="320" height="180" rx="18" fill="#e9f1ef"/>
+      <rect x="28" y="26" width="120" height="30" rx="8" fill="#fff"/><text x="40" y="46" font-size="13" fill="#0e2a33" font-weight="600">22 nov · 07:30</text>
+      <g class="ob-float"><rect x="40" y="72" width="112" height="70" rx="10" fill="#1d4652"/><rect x="172" y="72" width="112" height="70" rx="10" fill="#2a7f8c"/></g>
+      <rect x="40" y="152" width="244" height="8" rx="4" fill="#dfe6e3"/><rect x="100" y="150" width="70" height="12" rx="5" fill="#f2b866"/></svg>`,
+    // 3. forecast
+    `<svg viewBox="0 0 320 180" class="ob-art"><rect width="320" height="180" rx="18" fill="#fff"/>
+      ${[0, 1, 2, 3, 4, 5].map((k) => `<rect x="${26 + k * 46}" y="34" width="40" height="26" rx="6" fill="rgba(42,127,140,${0.25 + k * 0.1})"/><rect x="${26 + k * 46}" y="68" width="40" height="22" rx="6" fill="${['#cfeed6', '#e8f2b0', '#e8f2b0', '#f7dc95', '#e8f2b0', '#cfeed6'][k]}"/>`).join('')}
+      <rect x="116" y="28" width="52" height="68" rx="8" fill="none" stroke="#f2b866" stroke-width="3"/>
+      <path d="M26 150 C70 110 110 110 150 140 S240 170 294 120" fill="none" stroke="#2a7f8c" stroke-width="4"/></svg>`,
+    // 4. amigos y post-its
+    `<svg viewBox="0 0 320 180" class="ob-art"><rect width="320" height="180" rx="18" fill="#f6f1e7"/>
+      <g class="ob-float"><rect x="34" y="34" width="110" height="90" rx="4" fill="#fff3a6" transform="rotate(-4 89 79)"/><rect x="170" y="44" width="110" height="90" rx="4" fill="#d6f2e4" transform="rotate(3 225 89)"/></g>
+      <circle cx="188" cy="64" r="11" fill="#3a8f6a"/><rect x="52" y="58" width="70" height="7" rx="3" fill="#d9c96a"/><rect x="52" y="74" width="52" height="7" rx="3" fill="#d9c96a"/>
+      <rect x="206" y="60" width="56" height="7" rx="3" fill="#a9dcc4"/><rect x="186" y="86" width="74" height="7" rx="3" fill="#a9dcc4"/>
+      <path d="M150 156 a10 10 0 0 1 20 0 a10 10 0 0 1 20 0 q0 14 -20 24 q-20 -10 -20 -24z" fill="#d9623b" transform="translate(0 -22) scale(1)"/></svg>`,
+    // 5. perfil
+    `<svg viewBox="0 0 320 180" class="ob-art"><rect width="320" height="180" rx="18" fill="#e9f1ef"/>
+      <circle cx="90" cy="80" r="34" fill="#6b4aa8"/><circle cx="90" cy="70" r="12" fill="#efe6ff"/><path d="M68 102 a22 18 0 0 1 44 0z" fill="#efe6ff"/>
+      <rect x="150" y="50" width="130" height="16" rx="6" fill="#fff"/><rect x="150" y="76" width="96" height="12" rx="5" fill="#dfe6e3"/>
+      <path d="M160 128 q60 -26 120 0 q-60 14 -120 0z" fill="#f2b866"/><line x1="166" y1="128" x2="274" y2="128" stroke="#0e2a33" stroke-width="2"/></svg>`,
+  ][i];
+  return h('div', { class: 'ob-illu', html: svg });
+}
+
+function showOnboarding(force = false) {
+  if (!force && S.me.onboarded) return;
+  let step = 0;
+  const steps = [
+    { title: t('ob1_title').replace('{n}', S.me.name.split(' ')[0]), body: S.me.invited_by_name ? t('ob1_body_inv').replace('{i}', S.me.invited_by_name) : t('ob1_body') },
+    { title: t('ob2_title'), body: t('ob2_body') },
+    { title: t('ob3_title'), body: t('ob3_body') },
+    { title: t('ob4_title'), body: t('ob4_body') },
+    { title: t('ob5_title'), body: t('ob5_body') },
+  ];
+  const overlay = h('div', { class: 'ob', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('ob_aria') });
+  const finish = async (to) => {
+    overlay.classList.add('out'); document.removeEventListener('keydown', onKey);
+    setTimeout(() => overlay.remove(), 250);
+    if (!S.me.onboarded) { S.me.onboarded = 1; api('me', { method: 'PATCH', body: { onboarded: 1 } }).catch(() => {}); }
+    if (to) location.hash = to;
+  };
+  const go = (n) => { step = Math.max(0, Math.min(steps.length - 1, n)); draw(); };
+  const onKey = (e) => { if (e.key === 'ArrowRight') go(step + 1); else if (e.key === 'ArrowLeft') go(step - 1); else if (e.key === 'Escape') finish(); };
+  document.addEventListener('keydown', onKey);
+  let x0 = null;
+  overlay.addEventListener('touchstart', (e) => (x0 = e.touches[0].clientX), { passive: true });
+  overlay.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) go(step + (dx < 0 ? 1 : -1)); x0 = null; });
+  const draw = () => {
+    const s = steps[step], last = step === steps.length - 1;
+    overlay.replaceChildren(h('div', { class: 'ob-card' },
+      h('div', { class: 'ob-top' },
+        h('div', { class: 'ob-progress' }, steps.map((_, i) => h('span', { class: i <= step ? 'on' : '' }))),
+        !last ? h('button', { class: 'link-btn ob-skip', onclick: () => finish() }, t('ob_skip')) : null),
+      h('div', { class: 'ob-slide', key: step }, onboardingIllustration(step), h('h2', {}, s.title), h('p', {}, s.body)),
+      h('div', { class: 'ob-actions' },
+        step > 0 ? h('button', { class: 'btn ghost', onclick: () => go(step - 1) }, t('back')) : h('span'),
+        last ? h('div', { class: 'ob-final' },
+          h('button', { class: 'btn ghost', onclick: () => finish('#/perfil') }, t('ob_profile')),
+          h('button', { class: 'btn', onclick: () => finish('#/subir') }, t('ob_upload')))
+          : h('button', { class: 'btn', onclick: () => go(step + 1) }, t('ob_next')))));
+    overlay.querySelector('.ob-actions .btn:last-child')?.focus();
+  };
+  draw();
+  document.body.append(overlay);
 }
 
 // ================= login =================
@@ -895,6 +1045,7 @@ function loginScreen() {
   const u = h('input', { type: 'text', autocomplete: 'username', autocapitalize: 'off', required: true });
   const p = h('input', { type: 'password', autocomplete: 'current-password', required: true });
   const msg = h('p', { class: 'small err' });
+  const forgot = h('p', { class: 'small muted forgot', hidden: true }, t('forgot_help'));
   $app().replaceChildren(h('main', { class: 'login' },
     h('form', { class: 'card login-card', onsubmit: async (e) => {
       e.preventDefault(); msg.textContent = '';
@@ -902,14 +1053,17 @@ function loginScreen() {
       catch { msg.textContent = t('bad_login'); }
     } },
       h('div', { class: 'login-mark' }, '≈'), h('h1', {}, t('login_title')),
-      h('label', { class: 'field' }, h('span', {}, t('username')), u),
+      h('label', { class: 'field' }, h('span', {}, t('email_or_user')), u),
       h('label', { class: 'field' }, h('span', {}, t('password')), p),
-      msg, h('button', { class: 'btn big' }, t('enter')))));
+      msg, h('button', { class: 'btn big' }, t('enter')),
+      h('button', { type: 'button', class: 'link-btn center', onclick: () => (forgot.hidden = !forgot.hidden) }, t('forgot')), forgot,
+      h('p', { class: 'small muted center' }, t('invite_only')))));
   u.focus();
 }
 
 // ================= rutas =================
 async function route() {
+  if (S.me && !S.me.onboarded && !document.querySelector('.ob')) setTimeout(() => showOnboarding(), 300);
   document.querySelectorAll('video.loop').forEach((v) => io.unobserve(v));
   const root = $app(); root.ondragover = root.ondrop = root.ondragleave = null;
   const hash = location.hash || '#/';
@@ -929,8 +1083,15 @@ async function route() {
 // evita que soltar un archivo fuera de la zona lo abra en el navegador
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => e.preventDefault());
-window.addEventListener('hashchange', route);
+function publicRoute() {
+  let m;
+  if ((m = /^#\/invitacion\/([a-f0-9]{40})/.exec(location.hash))) { signupScreen(m[1]); return true; }
+  if ((m = /^#\/clave\/([a-f0-9]{40})/.exec(location.hash))) { resetScreen(m[1]); return true; }
+  return false;
+}
+window.addEventListener('hashchange', () => { if (!publicRoute()) route(); });
 (async () => {
+  if (publicRoute()) return;
   try { await boot(); }
   catch (e) {
     if (e.status === 401) return loginScreen();

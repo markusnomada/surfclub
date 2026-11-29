@@ -1,4 +1,4 @@
-import { currentMember, login, logoutCookie, hashPassword } from '../../lib/auth.js';
+import { currentMember, login, logoutCookie, hashPassword, sessionCookie } from '../../lib/auth.js';
 import { fetchConditions } from '../../lib/conditions.js';
 import { ensureSchema } from '../../lib/schema.js';
 
@@ -152,6 +152,52 @@ export async function onRequest(context) {
   }
   if (path === 'logout' && method === 'POST') return json({ ok: true }, 200, { 'set-cookie': logoutCookie() });
 
+  // ---------- rutas públicas: invitación, registro y nueva clave ----------
+  const token = () => crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+  const live = (row) => row && !row.used_at && !row.used_by && Date.parse(row.expires_at + 'Z') > Date.now();
+  const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+  let pm;
+  if ((pm = /^invite\/([a-f0-9]{40})$/.exec(path)) && method === 'GET') {
+    const inv = await env.DB.prepare('SELECT i.*, m.name AS inviter_name, m.avatar_key AS inviter_avatar FROM invites i JOIN members m ON m.email = i.created_by WHERE i.token = ?').bind(pm[1]).first();
+    if (!live(inv)) return err('invalid_invite', 404);
+    return json({ inviter_name: inv.inviter_name, inviter_avatar: inv.inviter_avatar });
+  }
+  if (path === 'signup' && method === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    const inv = await env.DB.prepare('SELECT * FROM invites WHERE token = ?').bind(String(b.token || '')).first();
+    if (!live(inv)) return err('invalid_invite', 400);
+    const email = String(b.email || '').trim().toLowerCase();
+    const name = String(b.name || '').trim().slice(0, 60);
+    if (!name) return err('name_required');
+    if (!EMAIL_RE.test(email)) return err('bad_email');
+    if (String(b.password || '').length < 6) return err('short_password');
+    if (await env.DB.prepare('SELECT 1 FROM members WHERE email = ?').bind(email).first()) return err('email_taken', 409);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO members (email, name, role, pass_hash, invited_by, onboarded) VALUES (?, ?, 'member', ?, ?, 0)").bind(email, name, await hashPassword(String(b.password)), inv.created_by),
+      env.DB.prepare("UPDATE invites SET used_by = ?, used_at = datetime('now') WHERE token = ?").bind(email, inv.token),
+      // quien invita y el invitado quedan como amigos en ambas direcciones
+      env.DB.prepare('INSERT OR IGNORE INTO friends (owner_email, friend_email, can_view, can_interact) VALUES (?, ?, 1, 1)').bind(inv.created_by, email),
+      env.DB.prepare('INSERT OR IGNORE INTO friends (owner_email, friend_email, can_view, can_interact) VALUES (?, ?, 1, 1)').bind(email, inv.created_by),
+    ]);
+    return json({ ok: true }, 200, { 'set-cookie': await sessionCookie(request, env, email) });
+  }
+  if ((pm = /^reset\/([a-f0-9]{40})$/.exec(path)) && method === 'GET') {
+    const r = await env.DB.prepare('SELECT r.*, m.name FROM password_resets r JOIN members m ON m.email = r.email WHERE r.token = ?').bind(pm[1]).first();
+    if (!live(r)) return err('invalid_reset', 404);
+    return json({ name: r.name });
+  }
+  if (path === 'reset' && method === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    const r = await env.DB.prepare('SELECT * FROM password_resets WHERE token = ?').bind(String(b.token || '')).first();
+    if (!live(r)) return err('invalid_reset', 400);
+    if (String(b.password || '').length < 6) return err('short_password');
+    await env.DB.batch([
+      env.DB.prepare('UPDATE members SET pass_hash = ? WHERE email = ?').bind(await hashPassword(String(b.password)), r.email),
+      env.DB.prepare("UPDATE password_resets SET used_at = datetime('now') WHERE token = ?").bind(r.token),
+    ]);
+    return json({ ok: true }, 200, { 'set-cookie': await sessionCookie(request, env, r.email) });
+  }
+
   const auth = await currentMember(request, env);
   if (auth.error) return json(auth, 401);
   const me = auth.member;
@@ -169,11 +215,12 @@ export async function onRequest(context) {
         q('SELECT friend_email, can_view, can_interact, favorite FROM friends WHERE owner_email = ?', me.email),
         q('SELECT owner_email, can_view, can_interact FROM friends WHERE friend_email = ?', me.email),
       ]);
-      const meFull = await env.DB.prepare('SELECT email, name, role, lang, username, avatar_key FROM members WHERE email = ?').bind(me.email).first();
+      const meFull = await env.DB.prepare('SELECT m.email, m.name, m.role, m.lang, m.username, m.avatar_key, m.onboarded, m.invited_by, i.name AS invited_by_name FROM members m LEFT JOIN members i ON i.email = m.invited_by WHERE m.email = ?').bind(me.email).first();
       return json({ me: meFull, members, spots, favorite_spots: favs.map((f) => f.spot_id), boards, my_grants: myGrants, grants_to_me: grantsToMe });
     }
     if (path === 'me' && method === 'PATCH') {
       const b = await request.json();
+      if ('onboarded' in b) await env.DB.prepare('UPDATE members SET onboarded = ? WHERE email = ?').bind(b.onboarded ? 1 : 0, me.email).run();
       if (b.lang && ['es', 'en', 'pt'].includes(b.lang)) await env.DB.prepare('UPDATE members SET lang = ? WHERE email = ?').bind(b.lang, me.email).run();
       if (b.name) await env.DB.prepare('UPDATE members SET name = ? WHERE email = ?').bind(String(b.name).slice(0, 60), me.email).run();
       if (b.password) {
@@ -205,6 +252,28 @@ export async function onRequest(context) {
     if ((m = /^me\/metrics\/([a-f0-9]{16})$/.exec(path)) && method === 'DELETE') {
       await env.DB.prepare('DELETE FROM body_metrics WHERE id = ? AND email = ?').bind(m[1], me.email).run();
       return json({ ok: true });
+    }
+
+    // ================= invitaciones (cualquier miembro) =================
+    if (path === 'invites' && method === 'POST') {
+      const tk = token();
+      await env.DB.prepare("INSERT INTO invites (token, created_by, expires_at) VALUES (?, ?, datetime('now', '+14 days'))").bind(tk, me.email).run();
+      return json({ token: tk, url: `${url.origin}/#/invitacion/${tk}` });
+    }
+    if (path === 'invites' && method === 'GET') {
+      const r = await env.DB.prepare(`SELECT i.token, i.created_at, i.expires_at, i.used_at, m.name AS used_by_name FROM invites i LEFT JOIN members m ON m.email = i.used_by
+        WHERE i.created_by = ? ORDER BY i.created_at DESC LIMIT 30`).bind(me.email).all();
+      return json(r.results.map((x) => ({ ...x, url: `${url.origin}/#/invitacion/${x.token}` })));
+    }
+
+    // ================= restablecer clave (admin) =================
+    if ((m = /^members\/(.+)\/reset$/.exec(path)) && method === 'POST') {
+      if (me.role !== 'admin') return err('forbidden', 403);
+      const email = decodeURIComponent(m[1]).toLowerCase();
+      if (!(await env.DB.prepare('SELECT 1 FROM members WHERE email = ?').bind(email).first())) return err('not_found', 404);
+      const tk = token();
+      await env.DB.prepare("INSERT INTO password_resets (token, email, created_by, expires_at) VALUES (?, ?, ?, datetime('now', '+3 days'))").bind(tk, email, me.email).run();
+      return json({ url: `${url.origin}/#/clave/${tk}` });
     }
 
     // ================= usuarios (admin) =================
