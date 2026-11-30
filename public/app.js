@@ -1173,8 +1173,22 @@ function viewSettings() {
       avatar(x, 28), h('span', { class: 'grow' }, h('strong', {}, x.name), ' ', h('span', { class: 'muted small' }, x.username ? '@' + x.username : x.email.endsWith('@surfclub.local') ? '' : x.email)),
       x.role === 'admin' ? h('span', { class: 'small muted' }, t('role_admin'), ' · ', t('unlimited')) : (() => {
         const used = h('span', { class: 'small muted' }, t('quota_used').replace('{n}', x.invites_used || 0));
-        return h('label', { class: 'quota-edit small' }, t('invitations'), ' ',
-          h('input', { type: 'number', min: 0, max: 100, value: x.invite_quota || 0, onchange: async (e) => { const r = await api(`members/${encodeURIComponent(x.email)}/invite_quota`, { method: 'PUT', body: { quota: e.target.value } }); x.invite_quota = r.quota; e.target.value = r.quota; } }), ' ', used);
+        const val = h('strong', { class: 'q-val' }, String(x.invite_quota || 0));
+        const ok = h('span', { class: 'small q-ok' });
+        let timer;
+        const set = (n) => {
+          n = Math.max(0, Math.min(100, n)); x.invite_quota = n; val.textContent = n; ok.textContent = '…';
+          clearTimeout(timer);
+          timer = setTimeout(async () => {
+            try { const r = await api(`members/${encodeURIComponent(x.email)}/invite_quota`, { method: 'PUT', body: { quota: n } }); x.invite_quota = r.quota; val.textContent = r.quota; ok.textContent = '✓ ' + t('saved'); }
+            catch (e) { ok.textContent = t('err_' + e.message); }
+          }, 400);
+        };
+        return h('div', { class: 'quota-edit small' }, h('span', {}, t('invitations')),
+          h('div', { class: 'stepper' },
+            h('button', { type: 'button', 'aria-label': '−', onclick: () => set((x.invite_quota || 0) - 1) }, '−'), val,
+            h('button', { type: 'button', 'aria-label': '+', onclick: () => set((x.invite_quota || 0) + 1) }, '+')),
+          used, ok);
       })(),
       h('button', { class: 'link-btn', onclick: async () => {
         const r = await api(`members/${encodeURIComponent(x.email)}/reset`, { method: 'POST' });

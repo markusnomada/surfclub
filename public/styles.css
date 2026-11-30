@@ -665,3 +665,10 @@ h3 { color: var(--text-2); }
   .filters::-webkit-scrollbar { display: none; }
   .filters > * { flex: none; }
 }
+.quota-edit { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.stepper button { width: 34px; height: 34px; border: 0; background: transparent; color: var(--text); font-size: 1.1rem; cursor: pointer; border-radius: 50%; }
+.stepper button:hover { background: var(--foam); }
+.stepper .q-val { min-width: 22px; text-align: center; }
+.q-ok { color: var(--accent); }
+.members-admin + div + h3 { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
