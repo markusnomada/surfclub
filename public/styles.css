@@ -470,7 +470,7 @@ table.metrics td { padding: 6px 4px; border-bottom: 1px dashed var(--line); }
 .postit.mini:hover { transform: rotate(0deg) scale(1.03); }
 .postit.mini p { font-size: .85rem; }
 .pi-num { position: absolute; top: -9px; left: -9px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 700; font-size: .78rem; display: grid; place-items: center; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
-.postit.mini .pi-head small { display: inline; text-transform: none; letter-spacing: 0; font-size: .78rem; font-weight: 600; color: #2c6e57; }
+.postit.mini .pi-head small { display: inline; text-transform: none; letter-spacing: 0; font-size: .78rem; font-weight: 600; color: #3e4a44; }
 .postit.mini .ts { align-self: flex-start; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
 .seg button { border: 0; background: none; padding: 7px 12px; font: inherit; font-size: .88rem; cursor: pointer; color: var(--ink); }

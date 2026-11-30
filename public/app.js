@@ -236,20 +236,6 @@ function friendsFilter(onChange) {
     visibleFriends().map((m) => chip(m.email, avatar(m, 20), m.name, S.myGrants.get(m.email)?.favorite ? h('span', { class: 'fav' }, '★') : null)));
 }
 // ================= línea de tiempo =================
-function evolutionChart(videos) {
-  const pts = videos.filter((v) => v.surf_rating != null && v.recorded_at).sort((a, b) => a.recorded_at.localeCompare(b.recorded_at));
-  if (pts.length < 2) return null;
-  const W = 640, H = 120, P = 18;
-  const x0 = Date.parse(pts[0].recorded_at), x1 = Date.parse(pts.at(-1).recorded_at) || x0 + 1;
-  const X = (v) => P + ((Date.parse(v.recorded_at) - x0) / Math.max(1, x1 - x0)) * (W - 2 * P);
-  const Y = (r) => H - P - (r / 5) * (H - 2 * P);
-  const line = pts.map((v, i) => `${i ? 'L' : 'M'}${X(v).toFixed(1)},${Y(v.surf_rating).toFixed(1)}`).join(' ');
-  const wave = pts.filter((v) => v.wave_rating != null).map((v, i) => `${i ? 'L' : 'M'}${X(v).toFixed(1)},${Y(v.wave_rating).toFixed(1)}`).join(' ');
-  const svg = `<svg viewBox="0 0 ${W} ${H}" class="evo"><line x1="${P}" x2="${W - P}" y1="${Y(0)}" y2="${Y(0)}" class="axis"/><line x1="${P}" x2="${W - P}" y1="${Y(5)}" y2="${Y(5)}" class="axis"/>
-    <path d="${wave}" class="wave"/><path d="${line}" class="surf"/>${pts.map((v) => `<circle cx="${X(v)}" cy="${Y(v.surf_rating)}" r="3.5"/>`).join('')}</svg>`;
-  return h('div', { class: 'card evo-card' }, h('div', { class: 'evo-head' }, h('strong', {}, t('evolution')),
-    h('span', { class: 'legend' }, h('i', { class: 'l-surf' }), t('surf'), ' ', h('i', { class: 'l-wave' }), t('wave'))), h('div', { html: svg }));
-}
 
 async function loadVideos(force = false) { if (!S.videos || force) S.videos = await api('videos'); return S.videos; }
 const ownerOf = (v) => v.surfer_email || v.uploader_email;
@@ -302,8 +288,7 @@ function videoCard(v, num, rerender) {
     (v.flags || []).length ? h('div', { class: 'tile-flags' }, flagChips(v.flags)) : null,
     h('div', { class: 'tile-foot' },
       h('div', { class: 'tf-left' },
-        v.wave_dir ? h('span', { class: 'glass pill' }, dirLabel(v.wave_dir), side ? h('small', {}, ' · ', t(side)) : null) : null,
-        v.surf_rating != null ? h('span', { class: 'glass pill' }, stars(v.surf_rating, 'on-dark')) : null),
+        v.wave_dir ? h('span', { class: 'glass pill' }, dirLabel(v.wave_dir), side ? h('small', {}, ' · ', t(side)) : null) : null),
       h('div', { class: 'tf-right' },
         v.liked || (mine && v.n_likes) ? h('span', { class: 'glass pill' + (v.liked ? ' liked' : '') }, icon('heart', 14), mine && v.n_likes ? ` ${v.n_likes}` : '') : null,
         v.n_general ? h('span', { class: 'glass pill' }, icon('message', 14), ` ${v.n_general}`) : null)));
@@ -357,7 +342,7 @@ function sessionPostits(ordered, rerender) {
   if (!all.length) return null;
   return h('div', { class: 'collage' }, all.map((c) => {
     const rot = ((c.id.charCodeAt(0) + c.id.charCodeAt(2)) % 7) - 3;
-    return h('a', { class: `postit mini ${c.kind}`, style: `--r:${rot * 0.7}deg`, href: `#/v/${c.video_id}${c.at_seconds != null ? '?t=' + c.at_seconds : ''}` },
+    return h('a', { class: `postit mini ${c.kind}`, style: `--r:${rot * 0.7}deg;background:${postitBg(c.author_email)}`, href: `#/v/${c.video_id}${c.at_seconds != null ? '?t=' + c.at_seconds : ''}` },
       h('span', { class: 'pi-num' }, c.num),
       c.kind === 'rec' ? h('div', { class: 'pi-head' }, avatar(c, 22), h('small', {}, c.author_name)) : null,
       h('p', {}, c.body.length > 140 ? c.body.slice(0, 140) + '…' : c.body),
@@ -376,7 +361,6 @@ async function viewTimeline(mode = 'me') {
   const panel = mode === 'friends' ? friendsPanel(() => render()) : null;
   const render = () => {
     const scope = mode === 'friends' ? S.friendsScope : 'me';
-    const single = scope === 'me' || scope.includes('@');
     const vids = filtered(scope);
     const days = new Map();
     for (const v of vids) {
@@ -391,7 +375,6 @@ async function viewTimeline(mode = 'me') {
       panel,
       mode === 'friends' ? friendsFilter(render) : null,
       filterBar(render),
-      single ? evolutionChart(vids) : null,
       vids.length ? h('div', { class: 'timeline' }, [...days].map(([day, sessions]) => h('section', { class: 'day' },
         h('div', { class: 'dot' }),
         h('h2', { class: 'day-title' }, h('span', { class: 'cap' }, fmtDate(day + 'T12:00', { weekday: 'long', day: 'numeric', month: 'long' })),
@@ -886,10 +869,17 @@ function inlineEdit(pEl, c, onSaved) {
     } }, t('save'))));
   pEl.replaceWith(box); ta.focus();
 }
+// post-its: amarillo los míos, un color fijo por cada amigo
+const PI_COLORS = ['#cdeefd', '#d6f2e4', '#ffd6e0', '#e3d9ff', '#ffdcc2', '#d4f0ee', '#f0e0c8', '#e9f5c4'];
+function postitBg(email) {
+  if (!email || email === S.me.email) return '#fff3a6';
+  let hsh = 0; for (const ch of email) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
+  return PI_COLORS[hsh % PI_COLORS.length];
+}
 function postit(c, canDelete, onDelete) {
   const rot = ((c.id.charCodeAt(0) + c.id.charCodeAt(1)) % 5) - 2;
   const p = h('p', {}, c.body);
-  return h('div', { class: `postit ${c.kind}`, style: `--r:${rot * 0.6}deg` },
+  return h('div', { class: `postit ${c.kind}`, style: `--r:${rot * 0.6}deg;background:${postitBg(c.author_email)}` },
     c.kind === 'rec' ? h('div', { class: 'pi-head' }, avatar(c, 26), h('div', {}, h('strong', {}, c.author_name), h('small', {}, t('recommendation')))) : null,
     p,
     h('div', { class: 'pi-foot' },
