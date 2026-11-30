@@ -290,7 +290,6 @@ function videoCard(v, num, rerender) {
       h('div', { class: 'tf-left' },
         v.wave_dir ? h('span', { class: 'glass pill' }, dirLabel(v.wave_dir), side ? h('small', {}, ' · ', t(side)) : null) : null),
       h('div', { class: 'tf-right' },
-        v.liked || (mine && v.n_likes) ? h('span', { class: 'glass pill' + (v.liked ? ' liked' : '') }, icon('heart', 14), mine && v.n_likes ? ` ${v.n_likes}` : '') : null,
         v.n_general ? h('span', { class: 'glass pill' }, icon('message', 14), ` ${v.n_general}`) : null)));
 }
 
@@ -1007,17 +1006,6 @@ async function viewDetail(id, startAt = null) {
     if (composer) ta.focus();
   };
 
-  // --- likes ---
-  const likeBox = h('div', { class: 'likes' });
-  const renderLikes = () => likeBox.replaceChildren(
-    h('button', { class: 'like-btn' + (v.liked ? ' on' : ''), disabled: !v.can_interact, title: t('like'), 'aria-pressed': v.liked ? 'true' : 'false', onclick: async () => {
-      const r = await api(`videos/${v.id}/like`, { method: 'POST' });
-      v.liked = r.liked; v.n_likes = r.n_likes;
-      v.likers = r.liked ? [...v.likers, { name: S.me.name, avatar_key: S.me.avatar_key }] : v.likers.filter((l) => l.name !== S.me.name);
-      S.videos = null; renderLikes();
-    } }, icon('heart', 18)),
-    h('span', { class: 'like-faces' }, v.likers.slice(0, 6).map((l) => avatar(l, 22))),
-    h('span', { class: 'muted small' }, v.can_edit ? (v.n_likes ? `${v.n_likes} ${t(v.n_likes === 1 ? 'like_one' : 'like_many')} · ${t('likes_private')}` : t('no_likes')) : v.liked ? t('you_liked') : ''));
 
   // --- comentarios estilo red social ---
   const commentsEl = h('section', { class: 'comments' });
@@ -1089,11 +1077,11 @@ async function viewDetail(id, startAt = null) {
       btn.disabled = false;
     } }, t('save_loop')), h('button', { class: 'link-btn', onclick: () => { loopEditor.hidden = true; } }, t('cancel')), loopMsg));
 
-  const renderAll = () => { renderPostits(); renderComments(); renderLikes(); };
+  const renderAll = () => { renderPostits(); renderComments(); };
   renderAll(); renderSide();
   root.replaceChildren(nav(''), h('main', { class: 'wrap detail' },
     h('a', { href: '#/', class: 'back' }, '← ', t('back')),
-    h('div', { class: 'dgrid' }, h('div', {}, player, speedBar, v.can_edit ? loopEditor : null, likeBox,
+    h('div', { class: 'dgrid' }, h('div', {}, player, speedBar, v.can_edit ? loopEditor : null,
       v.conditions?.day ? h('details', { class: 'fc-details' }, h('summary', {}, t('fc_title'), ' · ', h('span', { class: 'muted small' }, condLine(v.conditions))), forecastTable(v.conditions, (v.recorded_at || '').slice(11, 16), v.spot_id, v.can_edit ? { onSave: async (next) => { await api('videos/' + v.id, { method: 'PATCH', body: { conditions: next } }); v.conditions = next; S.videos = null; renderSide(); } } : {})) : null,
       boardEl, commentsEl), side)));
 }
