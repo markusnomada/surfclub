@@ -700,3 +700,53 @@ h3 { color: var(--text-2); }
 .fp-card { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 14px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
 .fp-card strong { font-size: .95rem; }
 .ni-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+
+/* ---------- borrador: recorrido (#/borrador) ---------- */
+.journey { max-width: 1040px; }
+.jr-head { display: grid; justify-items: center; gap: 6px; padding: 28px 0 18px; text-align: center; }
+.jr-logo { width: 120px; height: 120px; color: var(--text); }
+.jr-tag { margin: 0; font-family: var(--serif); font-style: italic; font-size: 1.35rem; color: var(--text-2); }
+.jr-name { margin: 14px 0 0; font-size: clamp(2rem, 4vw, 2.8rem); font-weight: 400; }
+.journey .filters { justify-content: center; margin-bottom: 8px; }
+.jr-track { position: relative; padding-bottom: 40px; }
+.jr-gap { position: relative; height: 120px; display: flex; justify-content: center; }
+.jr-line { color: var(--text); display: block; width: 40px; height: 120px; }
+.jr-line svg { display: block; overflow: visible; }
+.jr-gap-label { position: absolute; top: 50%; left: calc(50% + 34px); transform: translateY(-50%); font-family: var(--serif); font-style: italic; color: var(--muted); font-size: 1.05rem; white-space: nowrap; }
+.jr-row { position: relative; display: grid; grid-template-columns: 1fr 64px 1fr; align-items: start; }
+.jr-row::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2.2px; margin-left: -1.1px; background: var(--text); }
+.jr-dot { position: absolute; left: 50%; top: 14px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 5px var(--bg); z-index: 1; }
+.jr-row.media-right .jr-info { grid-column: 1; grid-row: 1; justify-items: end; text-align: right; }
+.jr-row.media-right .jr-media { grid-column: 3; grid-row: 1; }
+.jr-row.media-left .jr-info { grid-column: 3; grid-row: 1; justify-items: start; }
+.jr-row.media-left .jr-media { grid-column: 1; grid-row: 1; }
+.jr-info { display: grid; gap: 8px; padding: 6px 0 24px; min-width: 0; }
+.jr-pill { display: inline-block; border: 1.6px solid var(--text); border-radius: 9px; padding: 5px 12px; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; background: var(--bg); }
+.jr-title { margin: 2px 0 0; font-size: 1.25rem; font-weight: 600; color: var(--text); text-transform: none; letter-spacing: 0; }
+.jr-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: .92rem; }
+.jr-row.media-right .jr-meta { justify-content: flex-end; }
+.jr-meta > span { display: inline-flex; align-items: center; gap: 5px; }
+.jr-info .sess-fc { width: 100%; text-align: left; }
+.jr-info .collage { padding-top: 4px; }
+.jr-row.media-right .jr-info .collage { justify-content: flex-end; }
+.jr-media { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
+.jr-media .tile { box-shadow: 0 10px 26px -12px rgba(0,0,0,.45); }
+.jr-media > .tile:first-child { grid-column: 1 / -1; }
+.jr-media.n2 > .tile:first-child { grid-column: auto; }
+.jr-more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); color: #fff; font-size: 1.6rem; font-weight: 700; z-index: 2; }
+.jr-end { display: block; width: 14px; height: 14px; margin: 0 auto; border-radius: 50%; border: 2.2px solid var(--text); background: var(--bg); }
+@media (max-width: 760px) {
+  .jr-logo { width: 92px; height: 92px; }
+  .jr-gap { justify-content: flex-start; height: 80px; }
+  .jr-line, .jr-line svg { height: 80px; }
+  .jr-gap-label { left: 46px; }
+  .jr-row { grid-template-columns: 40px 1fr; }
+  .jr-row::before { left: 20px; }
+  .jr-dot { left: 20px; }
+  .jr-row.media-right .jr-info, .jr-row.media-left .jr-info { grid-column: 2; grid-row: 1; justify-items: start; text-align: left; }
+  .jr-row.media-right .jr-media, .jr-row.media-left .jr-media { grid-column: 2; grid-row: 2; padding-bottom: 28px; }
+  .jr-row.media-right .jr-meta, .jr-row.media-right .jr-info .collage { justify-content: flex-start; }
+  .jr-info { padding-bottom: 12px; }
+  .jr-end { margin-left: 13px; }
+  .journey .filters { justify-content: flex-start; }
+}

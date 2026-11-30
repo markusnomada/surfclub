@@ -354,6 +354,71 @@ function sessionPostits(ordered, rerender) {
   }));
 }
 
+// ================= borrador: línea de tiempo tipo recorrido (#/borrador) =================
+function gapLabel(fromDay, toDay) {
+  const d = Math.round((Date.parse(toDay) - Date.parse(fromDay)) / 86400000);
+  if (d <= 0) return null;
+  const L = { es: { day: ['día', 'días'], week: ['semana', 'semanas'], month: ['mes', 'meses'], year: ['año', 'años'], later: '{x} después', next: 'Al día siguiente' },
+    en: { day: ['day', 'days'], week: ['week', 'weeks'], month: ['month', 'months'], year: ['year', 'years'], later: '{x} later', next: 'The next day' },
+    pt: { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'], later: '{x} depois', next: 'No dia seguinte' } }[getLang()] || {};
+  if (d === 1) return L.next;
+  const [n, u] = d < 14 ? [d, 'day'] : d < 60 ? [Math.round(d / 7), 'week'] : d < 365 ? [Math.round(d / 30), 'month'] : [Math.round(d / 365), 'year'];
+  return L.later.replace('{x}', `${n} ${L[u][n === 1 ? 0 : 1]}`);
+}
+function journeyMedia(ordered, rerender) {
+  const shown = ordered.slice(0, 5), extra = ordered.length - shown.length;
+  return h('div', { class: 'jr-media n' + Math.min(shown.length, 5) }, shown.map((v, i) => {
+    const card = videoCard(v, i + 1, rerender);
+    if (extra > 0 && i === shown.length - 1) card.append(h('span', { class: 'jr-more' }, '+' + extra));
+    return card;
+  }));
+}
+// rizo de la línea entre sesiones (como el diseño de referencia), alterna recto y con vuelta
+function journeyGap(label, loop) {
+  const path = loop ? 'M20 0 V40 C20 70, 2 62, 4 50 C6 38, 26 40, 20 72 V120' : 'M20 0 V120';
+  return h('div', { class: 'jr-gap' },
+    h('span', { class: 'jr-line', html: `<svg viewBox="0 0 40 120" preserveAspectRatio="none" width="40" height="120"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>` }),
+    label ? h('span', { class: 'jr-gap-label' }, label) : null);
+}
+async function viewJourney() {
+  const root = $app(); root.replaceChildren(nav('nav_timeline'), h('main', { class: 'wrap' }, h('p', { class: 'muted' }, t('loading'))));
+  await loadVideos();
+  const render = () => {
+    const vids = filtered('me');
+    const sessions = new Map();
+    for (const v of vids) { const k = sessionKey(v); if (!sessions.has(k)) sessions.set(k, []); sessions.get(k).push(v); }
+    const list = [...sessions.values()].map((l) => ({ list: l, ord: sortSession(l), day: (l[0].recorded_at || l[0].created_at).slice(0, 10) }))
+      .sort((a, b) => a.day.localeCompare(b.day));
+    const me = memberBy(S.me.email) || S.me;
+    const rows = [];
+    list.forEach((s, i) => {
+      const v0 = s.ord[0];
+      const times = s.list.map((v) => (v.recorded_at || '').slice(11, 16)).filter(Boolean).sort();
+      if (i > 0) rows.push(journeyGap(gapLabel(list[i - 1].day, s.day), i % 2 === 1));
+      const info = h('div', { class: 'jr-info' },
+        h('span', { class: 'jr-pill' }, fmtDate(s.day + 'T12:00', { day: 'numeric', month: 'short', year: 'numeric' })),
+        h('h3', { class: 'jr-title' }, v0.spot_name || '–'),
+        h('div', { class: 'jr-meta' },
+          h('span', {}, v0.board_photo ? h('img', { class: 'sh-board', src: media(v0.board_photo), alt: '' }) : icon('board', 14), v0.board_name || t('no_board')),
+          times.length ? h('span', {}, icon('clock', 14), times[0] + (times.length > 1 && times.at(-1) !== times[0] ? '–' + times.at(-1) : '')) : null,
+          h('span', {}, s.list.length, ' ', t(s.list.length === 1 ? 'video_1' : 'videos_n'))),
+        sessionConditions(s.list),
+        sessionPostits(s.ord, render));
+      rows.push(h('section', { class: 'jr-row ' + (i % 2 ? 'media-left' : 'media-right'), id: 's-' + sessionKey(v0).replace(/[^a-z0-9]/gi, '') },
+        h('span', { class: 'jr-dot' }), info, journeyMedia(s.ord, render)));
+    });
+    root.replaceChildren(nav('nav_timeline'), h('main', { class: 'wrap journey' },
+      h('header', { class: 'jr-head' },
+        h('span', { class: 'logo jr-logo', role: 'img', 'aria-label': 'Meleko' }),
+        h('p', { class: 'jr-tag' }, 'wave by wave'),
+        h('h1', { class: 'jr-name serif' }, me.name)),
+      filterBar(render),
+      rows.length ? h('div', { class: 'jr-track' }, journeyGap(null, false), rows, h('span', { class: 'jr-end' }))
+        : h('div', { class: 'empty card' }, t('empty'), ' ', h('a', { href: '#/subir' }, t('nav_upload'), ' →'))));
+  };
+  render();
+}
+
 async function viewTimeline(mode = 'me') {
   const navKey = mode === 'friends' ? 'nav_friends' : 'nav_timeline';
   const root = $app(); root.replaceChildren(nav(navKey), h('main', { class: 'wrap' }, h('p', { class: 'muted' }, t('loading'))));
@@ -1472,6 +1537,7 @@ async function route() {
   let m;
   try {
     if ((m = /^#\/v\/([a-f0-9]{16})(?:\?t=([\d.]+))?/.exec(hash))) return await viewDetail(m[1], m[2] ? Number(m[2]) : null);
+    if (hash.startsWith('#/borrador')) return await viewJourney();
     if (hash.startsWith('#/subir')) return viewUpload();
     if (hash.startsWith('#/amigos')) return viewFriends();
     if (hash.startsWith('#/perfil')) return await viewPerson(S.me.email);
