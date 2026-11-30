@@ -197,7 +197,8 @@ function nav(active) {
     key === 'nav_profile' ? avatar(S.me, 26) : icon(ic, 21), h('span', {}, t(key)));
   return h('div', { class: 'chrome' },
     h('header', { class: 'top' },
-      h('a', { href: '#/', class: 'brand' }, h('span', { class: 'logo', role: 'img', 'aria-label': 'Meleko' }), h('span', {}, t('brand'))),
+      h('a', { href: '#/', class: 'brand', 'aria-label': 'Meleko' }, h('span', { class: 'logo', role: 'img', 'aria-label': 'Meleko' })),
+      h('span', { class: 'tagline' }, 'wave by wave'),
       h('nav', { class: 'topnav' }, items.slice(0, 3).map(link)),
       bell(),
       h('a', { href: '#/perfil', class: 'me-link' + (active === 'nav_profile' ? ' active' : ''), title: t('nav_profile') }, avatar(S.me, 30))),
@@ -1457,12 +1458,14 @@ function publicRoute() {
 }
 window.addEventListener('hashchange', () => { if (!publicRoute()) route(); });
 (async () => {
-  if (publicRoute()) return;
-  try { await boot(); }
-  catch (e) {
-    if (e.status === 401) return loginScreen();
-    $app().replaceChildren(h('main', { class: 'wrap narrow' }, h('div', { class: 'card' }, String(e.message))));
-    return;
-  }
-  route();
+  try {
+    if (publicRoute()) return;
+    try { await boot(); }
+    catch (e) {
+      if (e.status === 401) return loginScreen();
+      $app().replaceChildren(h('main', { class: 'wrap narrow' }, h('div', { class: 'card' }, String(e.message))));
+      return;
+    }
+    await route();
+  } finally { window.hideLoader?.(); }
 })();

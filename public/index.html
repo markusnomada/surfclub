@@ -12,8 +12,40 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" />
   <script>try{var m=JSON.parse(localStorage.getItem('sc_theme')||'"light"');var d=m==='dark'||(m==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}</script>
   <link rel="stylesheet" href="/styles.css" />
+  <style>
+    #loader { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; align-content: center; gap: 22px; background: var(--bg, #f6f3ec); transition: opacity .55s ease, transform .7s cubic-bezier(.7,0,.3,1); }
+    #loader.out { opacity: 0; transform: scale(1.04); pointer-events: none; }
+    .ld-logo { position: relative; width: min(46vw, 190px); aspect-ratio: 1; -webkit-mask: url(/meleko-logo.png) center / contain no-repeat; mask: url(/meleko-logo.png) center / contain no-repeat; background: color-mix(in srgb, var(--text, #0f1a1f) 10%, transparent); overflow: hidden; }
+    .ld-sea { position: absolute; inset: 0; transform: translateY(100%); animation: ld-rise 1.9s cubic-bezier(.3,.6,.2,1) .15s forwards; }
+    .ld-sea i { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+    .ld-sea i::before { content: ""; position: absolute; left: 0; right: 0; top: -15px; height: 16px; background: inherit; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 16' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q15 0 30 8 T60 8 T90 8 T120 8 V16 H0Z'/%3E%3C/svg%3E") 0 0 / 120px 16px repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 16' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q15 0 30 8 T60 8 T90 8 T120 8 V16 H0Z'/%3E%3C/svg%3E") 0 0 / 120px 16px repeat-x; }
+    .ld-sea .w1 { background: var(--sun, #f2b866); top: 6px; }
+    .ld-sea .w1::before { animation: ld-swell 1.6s linear infinite; }
+    .ld-sea .w2 { background: var(--text, #0f1a1f); top: 16px; }
+    .ld-sea .w2::before { animation: ld-swell 1.1s linear infinite reverse; -webkit-mask-size: 90px 16px; mask-size: 90px 16px; }
+    #loader.full .ld-sea { animation: none; transform: translateY(-12%); transition: transform .45s cubic-bezier(.3,.6,.2,1); }
+    #loader.full .ld-logo { animation: ld-pop .5s cubic-bezier(.3,1.6,.5,1); }
+    .ld-tag { font-family: var(--serif, "Instrument Serif", Georgia, serif); font-style: italic; font-size: 1.35rem; color: var(--text-2, #3b4b51); letter-spacing: .01em; display: flex; gap: .28em; }
+    .ld-tag span { opacity: 0; transform: translateY(8px); animation: ld-word .6s ease forwards; }
+    .ld-tag span:nth-child(1) { animation-delay: .5s; } .ld-tag span:nth-child(2) { animation-delay: .8s; } .ld-tag span:nth-child(3) { animation-delay: 1.1s; }
+    @keyframes ld-rise { 0% { transform: translateY(100%); } 100% { transform: translateY(22%); } }
+    @keyframes ld-swell { from { -webkit-mask-position: 0 0; mask-position: 0 0; } to { -webkit-mask-position: 120px 0; mask-position: 120px 0; } }
+    @keyframes ld-pop { 0% { transform: scale(1); } 45% { transform: scale(1.07) rotate(-2deg); } 100% { transform: scale(1); } }
+    @keyframes ld-word { to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .ld-sea { animation: none; transform: translateY(0); } .ld-sea i::before, .ld-tag span { animation: none; opacity: 1; transform: none; } }
+  </style>
+  <script>
+    window.__t0 = Date.now();
+    window.hideLoader = function () {
+      var el = document.getElementById('loader'); if (!el || el.dataset.closing) return; el.dataset.closing = '1';
+      var wait = Math.max(0, 1700 - (Date.now() - window.__t0));
+      setTimeout(function () { el.classList.add('full'); setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 700); }, 520); }, wait);
+    };
+    setTimeout(function () { window.hideLoader(); }, 9000);
+  </script>
 </head>
 <body>
+  <div id="loader" aria-hidden="true"><div class="ld-logo"><div class="ld-sea"><i class="w1"></i><i class="w2"></i></div></div><div class="ld-tag"><span>wave</span><span>by</span><span>wave</span></div></div>
   <div id="app"><main class="wrap"><p class="muted">Cargando…</p></main></div>
   <script type="module" src="/app.js"></script>
 </body>

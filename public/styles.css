@@ -676,3 +676,9 @@ h3 { color: var(--text-2); }
 .stepper .q-val { min-width: 22px; text-align: center; }
 .q-ok { color: var(--accent); }
 .members-admin + div + h3 { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+
+/* marca Meleko: barra superior sin divisor y lema centrado */
+.top { border-bottom: 0; }
+.brand .logo { width: 40px; height: 40px; }
+.tagline { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-family: var(--serif); font-style: italic; font-size: 1.3rem; color: var(--text-2); white-space: nowrap; pointer-events: none; }
+@media (min-width: 721px) and (max-width: 1020px) { .tagline { display: none; } }
