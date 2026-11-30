@@ -238,8 +238,20 @@ export async function onRequest(context) {
         q('SELECT friend_email, can_view, can_interact, favorite FROM friends WHERE owner_email = ?', me.email),
         q('SELECT owner_email, can_view, can_interact FROM friends WHERE friend_email = ?', me.email),
       ]);
+      const [reqIn, reqOut, suggestions] = await Promise.all([
+        q('SELECT from_email AS email, created_at FROM friend_requests WHERE to_email = ? ORDER BY created_at DESC', me.email),
+        q('SELECT to_email AS email, created_at FROM friend_requests WHERE from_email = ?', me.email),
+        // sugerencias: miembros sin vínculo conmigo, primero los que tienen más amigos en común
+        q(`SELECT m.email, (SELECT COUNT(*) FROM friends a JOIN friends b ON b.owner_email = a.friend_email
+              WHERE a.owner_email = ?1 AND b.friend_email = m.email) AS mutual
+            FROM members m
+            WHERE m.email <> ?1
+              AND NOT EXISTS (SELECT 1 FROM friends f WHERE (f.owner_email = ?1 AND f.friend_email = m.email) OR (f.owner_email = m.email AND f.friend_email = ?1))
+              AND NOT EXISTS (SELECT 1 FROM friend_requests r WHERE (r.from_email = ?1 AND r.to_email = m.email) OR (r.from_email = m.email AND r.to_email = ?1))
+            ORDER BY mutual DESC, m.name LIMIT 12`, me.email),
+      ]);
       const meFull = await env.DB.prepare('SELECT m.email, m.name, m.role, m.lang, m.username, m.avatar_key, m.stance, m.onboarded, m.invite_quota, m.invited_by, i.name AS invited_by_name FROM members m LEFT JOIN members i ON i.email = m.invited_by WHERE m.email = ?').bind(me.email).first();
-      return json({ me: meFull, members, spots, favorite_spots: favs.map((f) => f.spot_id), boards, my_grants: myGrants, grants_to_me: grantsToMe });
+      return json({ me: meFull, members, spots, favorite_spots: favs.map((f) => f.spot_id), boards, my_grants: myGrants, grants_to_me: grantsToMe, requests_in: reqIn, requests_out: reqOut, suggestions });
     }
     if (path === 'me' && method === 'PATCH') {
       const b = await request.json();
@@ -362,6 +374,50 @@ export async function onRequest(context) {
       return json({ ok: true });
     }
 
+    // ================= solicitudes de amistad =================
+    // A pide → B recibe una notificación → al aceptar quedan amigos en ambos sentidos
+    const makeFriends = (a, b) => [
+      env.DB.prepare('INSERT OR IGNORE INTO friends (owner_email, friend_email, can_view, can_interact) VALUES (?, ?, 1, 1)').bind(a, b),
+      env.DB.prepare('INSERT OR IGNORE INTO friends (owner_email, friend_email, can_view, can_interact) VALUES (?, ?, 1, 1)').bind(b, a),
+      env.DB.prepare('DELETE FROM friend_requests WHERE (from_email = ? AND to_email = ?) OR (from_email = ? AND to_email = ?)').bind(a, b, b, a),
+    ];
+    if (path === 'friend-requests' && method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      const to = String(b.to || '').toLowerCase();
+      if (!to || to === me.email) return err('self');
+      const target = await env.DB.prepare('SELECT email FROM members WHERE email = ?').bind(to).first();
+      if (!target) return err('not_found', 404);
+      const linked = await env.DB.prepare('SELECT 1 FROM friends WHERE (owner_email = ? AND friend_email = ?) OR (owner_email = ? AND friend_email = ?)').bind(me.email, to, to, me.email).first();
+      if (linked) return err('already_friends', 409);
+      const reverse = await env.DB.prepare('SELECT 1 FROM friend_requests WHERE from_email = ? AND to_email = ?').bind(to, me.email).first();
+      if (reverse) { // los dos se pidieron: quedan amigos
+        await env.DB.batch([...makeFriends(me.email, to), notify(env, to, 'friend_accepted', { name: me.name, email: me.email })]);
+        return json({ ok: true, accepted: true });
+      }
+      const dup = await env.DB.prepare('SELECT 1 FROM friend_requests WHERE from_email = ? AND to_email = ?').bind(me.email, to).first();
+      if (!dup) await env.DB.batch([
+        env.DB.prepare('INSERT INTO friend_requests (from_email, to_email) VALUES (?, ?)').bind(me.email, to),
+        notify(env, to, 'friend_request', { name: me.name, email: me.email }),
+      ]);
+      return json({ ok: true });
+    }
+    if ((m = /^friend-requests\/(.+)\/(accept|decline|cancel)$/.exec(path)) && method === 'POST') {
+      const other = decodeURIComponent(m[1]).toLowerCase(), act = m[2];
+      if (act === 'cancel') {
+        await env.DB.prepare('DELETE FROM friend_requests WHERE from_email = ? AND to_email = ?').bind(me.email, other).run();
+        await env.DB.prepare("DELETE FROM notifications WHERE email = ? AND kind = 'friend_request' AND data LIKE ?").bind(other, `%"email":"${me.email}"%`).run();
+        return json({ ok: true });
+      }
+      const req = await env.DB.prepare('SELECT 1 FROM friend_requests WHERE from_email = ? AND to_email = ?').bind(other, me.email).first();
+      if (!req) return err('not_found', 404);
+      if (act === 'decline') {
+        await env.DB.prepare('DELETE FROM friend_requests WHERE from_email = ? AND to_email = ?').bind(other, me.email).run();
+        return json({ ok: true });
+      }
+      await env.DB.batch([...makeFriends(me.email, other), notify(env, other, 'friend_accepted', { name: me.name, email: me.email })]);
+      return json({ ok: true });
+    }
+
     // ================= amigos =================
     if ((m = /^friends\/(.+)$/.exec(path))) {
       const friend = decodeURIComponent(m[1]).toLowerCase();
@@ -370,7 +426,12 @@ export async function onRequest(context) {
         const b = await request.json().catch(() => ({}));
         const exists = await env.DB.prepare('SELECT 1 FROM members WHERE email = ?').bind(friend).first();
         if (!exists) return err('not_found', 404);
-        const cur = (await env.DB.prepare('SELECT * FROM friends WHERE owner_email = ? AND friend_email = ?').bind(me.email, friend).first()) || { can_view: 1, can_interact: 1, favorite: 0 };
+        const mine = await env.DB.prepare('SELECT * FROM friends WHERE owner_email = ? AND friend_email = ?').bind(me.email, friend).first();
+        if (!mine) { // solo se puede volver a compartir con alguien que ya comparte contigo; lo nuevo va por solicitud
+          const theirs = await env.DB.prepare('SELECT 1 FROM friends WHERE owner_email = ? AND friend_email = ?').bind(friend, me.email).first();
+          if (!theirs) return err('needs_request', 409);
+        }
+        const cur = mine || { can_view: 1, can_interact: 1, favorite: 0 };
         const val = (k) => (k in b ? (b[k] ? 1 : 0) : cur[k]);
         await env.DB.prepare(`INSERT INTO friends (owner_email, friend_email, can_view, can_interact, favorite) VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(owner_email, friend_email) DO UPDATE SET can_view = excluded.can_view, can_interact = excluded.can_interact, favorite = excluded.favorite`)

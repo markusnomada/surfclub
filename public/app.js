@@ -3,8 +3,8 @@ import { loadVideo, detectSubject, computeFlags, makePreview, uploadMultipart, d
 
 // ================= estado y API =================
 const S = {
-  me: null, members: [], spots: [], favSpots: new Set(), boards: [], myGrants: new Map(), grantsToMe: new Map(),
-  videos: null, filters: { surfer: '', spot: '', board: '', dir: '' }, board: { group: 'session', zoom: 220 },
+  me: null, members: [], spots: [], favSpots: new Set(), boards: [], myGrants: new Map(), grantsToMe: new Map(), reqIn: [], reqOut: new Set(), suggestions: [],
+  videos: null, filters: { surfer: '', spot: '', board: '', dir: '' }, friendsScope: 'friends', board: { group: 'session', zoom: 220 },
 };
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -28,6 +28,7 @@ async function boot() {
   Object.assign(S, {
     me: d.me, members: d.members, spots: d.spots, favSpots: new Set(d.favorite_spots), boards: d.boards,
     myGrants: new Map(d.my_grants.map((g) => [g.friend_email, g])), grantsToMe: new Map(d.grants_to_me.map((g) => [g.owner_email, g])),
+    reqIn: d.requests_in || [], reqOut: new Set((d.requests_out || []).map((r) => r.email)), suggestions: d.suggestions || [],
   });
   setLang(d.me.lang || 'es');
   loadNotifications();
@@ -158,6 +159,21 @@ function notifItem(n) {
           area.replaceChildren(shareBox(r.url, t('reset_message').replace('{n}', (d.name || '').split(' ')[0])));
         } }, t('reset_create_link')), area));
   }
+  if (n.kind === 'friend_request') {
+    const pending = S.reqIn.some((r) => r.email === d.email);
+    const act = h('div', { class: 'ni-actions' });
+    const answer = async (verb) => {
+      await api(`friend-requests/${encodeURIComponent(d.email)}/${verb}`, { method: 'POST' }).catch(() => {});
+      await boot();
+      act.replaceChildren(h('span', { class: 'small ' + (verb === 'accept' ? 'ok' : 'muted') }, verb === 'accept' ? t('friend_added') : t('decline')));
+      if (location.hash.startsWith('#/amigos')) route();
+    };
+    if (pending) act.append(h('button', { class: 'btn small', onclick: () => answer('accept') }, t('accept')), h('button', { class: 'btn small ghost', onclick: () => answer('decline') }, t('decline')));
+    return h('li', { class: 'ni' + (n.read_at ? '' : ' unread') }, h('div', { class: 'ni-dot inv' }, '+'),
+      h('div', { class: 'grow' }, h('p', {}, h('strong', {}, d.name), ' ', t('n_friend_request')), when, act));
+  }
+  if (n.kind === 'friend_accepted') return h('li', { class: 'ni' + (n.read_at ? '' : ' unread') }, h('div', { class: 'ni-dot ok' }, '✓'),
+    h('div', { class: 'grow' }, h('p', {}, h('strong', {}, d.name), ' ', t('n_friend_accepted')), when));
   if (n.kind === 'invite_accepted') return h('li', { class: 'ni' + (n.read_at ? '' : ' unread') }, h('div', { class: 'ni-dot ok' }, '✓'),
     h('div', { class: 'grow' }, h('p', {}, h('strong', {}, d.name), ' ', t('n_invite_accepted')), when));
   if (n.kind === 'invites_granted') return h('li', { class: 'ni' + (n.read_at ? '' : ' unread') }, h('div', { class: 'ni-dot inv' }, '+'),
@@ -205,17 +221,19 @@ function nav(active) {
     h('nav', { class: 'tabbar' }, items.map(link)));
 }
 
-// surfistas cuyos videos puedo ver: yo + quienes me dieron acceso; favoritos primero
-function visibleSurfers() {
+// amigos cuyos videos puedo ver (sin mí); favoritos primero
+function visibleFriends() {
   const others = S.members.filter((m) => m.email !== S.me.email && S.grantsToMe.get(m.email)?.can_view);
   others.sort((a, b) => (S.myGrants.get(b.email)?.favorite || 0) - (S.myGrants.get(a.email)?.favorite || 0) || a.name.localeCompare(b.name));
-  return [memberBy(S.me.email) || S.me, ...others];
+  return others;
 }
-function surferFilter(onChange) {
+// en Amigos: amigos (por defecto), todos (incluye mis videos) o un amigo
+function friendsFilter(onChange) {
+  const sc = S.friendsScope;
+  const chip = (key, ...kids) => h('button', { class: 'chip' + (key.includes('@') ? ' person' : '') + (sc === key ? ' on' : ''), onclick: () => { S.friendsScope = key; onChange(); } }, ...kids);
   return h('div', { class: 'chips' },
-    h('button', { class: 'chip' + (!S.filters.surfer ? ' on' : ''), onclick: () => { S.filters.surfer = ''; onChange(); } }, t('all_surfers')),
-    visibleSurfers().map((m) => h('button', { class: 'chip person' + (S.filters.surfer === m.email ? ' on' : ''), onclick: () => { S.filters.surfer = m.email; onChange(); } },
-      avatar(m, 20), m.email === S.me.email ? t('me') : m.name, S.myGrants.get(m.email)?.favorite ? h('span', { class: 'fav' }, '★') : null)));
+    chip('friends', t('tl_friends')), chip('all', t('all_surfers')),
+    visibleFriends().map((m) => chip(m.email, avatar(m, 20), m.name, S.myGrants.get(m.email)?.favorite ? h('span', { class: 'fav' }, '★') : null)));
 }
 // ================= línea de tiempo =================
 function evolutionChart(videos) {
@@ -236,9 +254,10 @@ function evolutionChart(videos) {
 async function loadVideos(force = false) { if (!S.videos || force) S.videos = await api('videos'); return S.videos; }
 const ownerOf = (v) => v.surfer_email || v.uploader_email;
 const canEditV = (v) => v.uploader_email === S.me.email || v.surfer_email === S.me.email;
-function filtered() {
-  const f = S.filters;
-  return (S.videos || []).filter((v) => (!f.surfer || ownerOf(v) === f.surfer) && (!f.spot || v.spot_id === f.spot)
+function filtered(scope = 'me') {
+  const f = S.filters, me = S.me.email;
+  const who = scope === 'me' ? (o) => o === me : scope === 'friends' ? (o) => o !== me : scope === 'all' ? () => true : (o) => o === scope;
+  return (S.videos || []).filter((v) => who(ownerOf(v)) && (!f.spot || v.spot_id === f.spot)
     && (!f.board || (f.board === '_none' ? !v.board_id : v.board_id === f.board)) && (!f.dir || v.wave_dir === f.dir));
 }
 // frontside/backside según la postura del surfista y hacia dónde fue la ola
@@ -350,11 +369,15 @@ function sessionPostits(ordered, rerender) {
   }));
 }
 
-async function viewTimeline() {
-  const root = $app(); root.replaceChildren(nav('nav_timeline'), h('main', { class: 'wrap' }, h('p', { class: 'muted' }, t('loading'))));
+async function viewTimeline(mode = 'me') {
+  const navKey = mode === 'friends' ? 'nav_friends' : 'nav_timeline';
+  const root = $app(); root.replaceChildren(nav(navKey), h('main', { class: 'wrap' }, h('p', { class: 'muted' }, t('loading'))));
   await loadVideos();
+  const panel = mode === 'friends' ? friendsPanel(() => render()) : null;
   const render = () => {
-    const vids = filtered();
+    const scope = mode === 'friends' ? S.friendsScope : 'me';
+    const single = scope === 'me' || scope.includes('@');
+    const vids = filtered(scope);
     const days = new Map();
     for (const v of vids) {
       const day = (v.recorded_at || v.created_at).slice(0, 10);
@@ -363,16 +386,19 @@ async function viewTimeline() {
       if (!ss.has(sk)) ss.set(sk, []);
       ss.get(sk).push(v);
     }
-    root.replaceChildren(nav('nav_timeline'), h('main', { class: 'wrap' },
-      surferFilter(render),
+    const anyInScope = filtered(scope).length || (S.videos || []).some((v) => scope === 'me' ? ownerOf(v) === S.me.email : true);
+    root.replaceChildren(nav(navKey), h('main', { class: 'wrap' },
+      panel,
+      mode === 'friends' ? friendsFilter(render) : null,
       filterBar(render),
-      S.filters.surfer ? evolutionChart(vids) : null,
+      single ? evolutionChart(vids) : null,
       vids.length ? h('div', { class: 'timeline' }, [...days].map(([day, sessions]) => h('section', { class: 'day' },
         h('div', { class: 'dot' }),
         h('h2', { class: 'day-title' }, h('span', { class: 'cap' }, fmtDate(day + 'T12:00', { weekday: 'long', day: 'numeric', month: 'long' })),
           h('span', { class: 'day-year' }, day.slice(0, 4)), sessions.size > 1 ? h('span', { class: 'day-count' }, `${sessions.size} ${t('sessions_n')}`) : null),
         [...sessions.values()].map((list) => sessionBlock(list, render)))))
-        : h('div', { class: 'empty card' }, (S.videos || []).length ? t('no_match') : t('empty'), ' ', (S.videos || []).length ? null : h('a', { href: '#/subir' }, t('nav_upload'), ' →'))));
+        : mode === 'friends' ? h('div', { class: 'empty card' }, S.filters.spot || S.filters.board || S.filters.dir ? t('no_match') : t('friends_empty'))
+        : h('div', { class: 'empty card' }, anyInScope ? t('no_match') : t('empty'), ' ', anyInScope ? null : h('a', { href: '#/subir' }, t('nav_upload'), ' →'))));
   };
   render();
   const target = S.scrollTo; S.scrollTo = null;
@@ -1019,36 +1045,56 @@ async function viewDetail(id, startAt = null) {
 function toggle(label, checked, onChange) {
   return h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked, onchange: (e) => onChange(e.target.checked) }), h('span', { class: 'track' }), label);
 }
-function viewFriends() {
-  const root = $app();
-  const invite = S.me.role === 'admin' || S.me.invite_quota > 0 ? inviteCard() : null;
-  const render = () => {
-    const others = S.members.filter((m) => m.email !== S.me.email);
-    others.sort((a, b) => (S.myGrants.get(b.email)?.favorite || 0) - (S.myGrants.get(a.email)?.favorite || 0) || (S.myGrants.has(b.email) - S.myGrants.has(a.email)) || a.name.localeCompare(b.name));
+function viewFriends() { return viewTimeline('friends'); }
+
+// desplegable sobre la línea de tiempo de amigos: solicitudes, invitar, amigos con sus permisos y sugerencias
+function friendsPanel(onChange) {
+  const det = h('details', { class: 'card friends-panel', open: S.friendsPanelOpen || S.reqIn.length > 0 || null, ontoggle: (e) => { S.friendsPanelOpen = e.target.open; } });
+  const draw = () => {
+    const linked = S.members.filter((m) => m.email !== S.me.email && (S.myGrants.has(m.email) || S.grantsToMe.has(m.email)));
+    linked.sort((a, b) => (S.myGrants.get(b.email)?.favorite || 0) - (S.myGrants.get(a.email)?.favorite || 0) || a.name.localeCompare(b.name));
     const set = async (m, patch) => {
       await api('friends/' + encodeURIComponent(m.email), { method: 'PUT', body: patch });
       const cur = S.myGrants.get(m.email) || { can_view: 1, can_interact: 1, favorite: 0 };
       S.myGrants.set(m.email, { ...cur, friend_email: m.email, ...Object.fromEntries(Object.entries(patch).map(([k, x]) => [k, x ? 1 : 0])) });
-      render();
+      draw(); onChange();
     };
-    root.replaceChildren(nav('nav_friends'), h('main', { class: 'wrap narrow' },
-      h('h1', {}, t('friends_title')), h('p', { class: 'muted' }, t('friends_help')),
-      invite,
-      others.length ? others.map((m) => {
-        const g = S.myGrants.get(m.email);
-        const theirs = S.grantsToMe.get(m.email);
-        return h('section', { class: 'card friend' + (g ? ' is-friend' : '') },
-          h('div', { class: 'friend-head' }, avatar(m, 44),
-            h('div', { class: 'grow' }, theirs?.can_view ? h('a', { href: `#/u/${encodeURIComponent(m.email)}`, class: 'friend-name' }, m.name) : h('strong', {}, m.name), h('div', { class: 'muted small' }, m.username ? '@' + m.username : '', theirs?.can_view ? ` · ${t('shares_with_you')}` : '')),
-            g ? h('button', { class: 'star-btn' + (g.favorite ? ' on' : ''), title: t('favorite'), onclick: () => set(m, { favorite: !g.favorite }) }, '★') : null,
-            g ? null : h('button', { class: 'btn small', onclick: () => set(m, { can_view: true, can_interact: true }) }, t('add_friend'))),
-          g ? h('div', { class: 'perms' },
-            toggle(t('perm_view'), !!g.can_view, (x) => set(m, { can_view: x })),
-            toggle(t('perm_interact'), !!g.can_interact, (x) => set(m, { can_interact: x })),
-            h('button', { class: 'link-btn danger-text', onclick: async () => { await api('friends/' + encodeURIComponent(m.email), { method: 'DELETE' }); S.myGrants.delete(m.email); render(); } }, t('remove_friend'))) : null);
-      }) : h('p', { class: 'muted' }, t('no_people'))));
+    const refresh = async () => { await boot(); draw(); onChange(); };
+    const reqs = S.reqIn.map((r) => memberBy(r.email)).filter(Boolean);
+    const sugg = S.suggestions.map((x) => ({ ...memberBy(x.email), mutual: x.mutual })).filter((x) => x.email);
+    det.replaceChildren(
+      h('summary', {}, icon('users', 18), h('span', { class: 'grow' }, t('manage_friends')),
+        reqs.length ? h('span', { class: 'fp-badge' }, reqs.length) : null, h('span', { class: 'muted small' }, linked.length || '')),
+      h('div', { class: 'fp-body' },
+        reqs.length ? h('section', {}, h('h3', {}, t('requests_title')), reqs.map((m) => h('div', { class: 'fp-row' }, avatar(m, 40),
+          h('div', { class: 'grow' }, h('strong', {}, m.name), h('div', { class: 'muted small' }, m.username ? '@' + m.username : '')),
+          h('button', { class: 'btn small', onclick: async () => { await api(`friend-requests/${encodeURIComponent(m.email)}/accept`, { method: 'POST' }); S.videos = null; await loadVideos(); refresh(); } }, t('accept')),
+          h('button', { class: 'btn small ghost', onclick: async () => { await api(`friend-requests/${encodeURIComponent(m.email)}/decline`, { method: 'POST' }); refresh(); } }, t('decline'))))) : null,
+        S.me.role === 'admin' || S.me.invite_quota > 0 ? (S.inviteCardEl ||= inviteCard()) : null,
+        h('section', {}, h('h3', {}, t('my_friends')), h('p', { class: 'muted small' }, t('friends_help')),
+          linked.length ? linked.map((m) => {
+            const g = S.myGrants.get(m.email), theirs = S.grantsToMe.get(m.email);
+            return h('div', { class: 'friend' + (g ? ' is-friend' : '') },
+              h('div', { class: 'friend-head' }, avatar(m, 40),
+                h('div', { class: 'grow' }, theirs?.can_view ? h('a', { href: `#/u/${encodeURIComponent(m.email)}`, class: 'friend-name' }, m.name) : h('strong', {}, m.name), h('div', { class: 'muted small' }, m.username ? '@' + m.username : '', theirs?.can_view ? ` · ${t('shares_with_you')}` : '')),
+                g ? h('button', { class: 'star-btn' + (g.favorite ? ' on' : ''), title: t('favorite'), onclick: () => set(m, { favorite: !g.favorite }) }, '★') : null,
+                g ? null : h('button', { class: 'btn small', onclick: () => set(m, { can_view: true, can_interact: true }) }, t('add_friend'))),
+              g ? h('div', { class: 'perms' },
+                toggle(t('perm_view'), !!g.can_view, (x) => set(m, { can_view: x })),
+                toggle(t('perm_interact'), !!g.can_interact, (x) => set(m, { can_interact: x })),
+                h('button', { class: 'link-btn danger-text', onclick: async () => { await api('friends/' + encodeURIComponent(m.email), { method: 'DELETE' }); S.myGrants.delete(m.email); draw(); onChange(); } }, t('remove_friend'))) : null);
+          }) : h('p', { class: 'muted small' }, t('no_friends_yet'))),
+        h('section', {}, h('h3', {}, t('suggestions_title')),
+          sugg.length ? h('div', { class: 'fp-sugg' }, sugg.map((m) => {
+            const sent = S.reqOut.has(m.email);
+            return h('div', { class: 'fp-card' }, avatar(m, 52), h('strong', {}, m.name),
+              h('span', { class: 'muted small' }, m.mutual ? (m.mutual === 1 ? t('mutual_1') : t('mutual_n').replace('{n}', m.mutual)) : (m.username ? '@' + m.username : ' ')),
+              sent ? h('button', { class: 'btn small ghost', title: t('cancel_request'), onclick: async () => { await api(`friend-requests/${encodeURIComponent(m.email)}/cancel`, { method: 'POST' }); S.reqOut.delete(m.email); draw(); } }, '✓ ', t('request_sent'))
+                : h('button', { class: 'btn small', onclick: async () => { const r = await api('friend-requests', { method: 'POST', body: { to: m.email } }); if (r.accepted) { S.videos = null; await loadVideos(); return refresh(); } S.reqOut.add(m.email); draw(); } }, '+ ', t('send_request')));
+          })) : h('p', { class: 'muted small' }, t('no_suggestions')))));
   };
-  render();
+  draw();
+  return det;
 }
 
 // ================= perfil público (portafolio) =================
@@ -1070,9 +1116,10 @@ async function viewPerson(email) {
   const spots = new Set(vids.map((v) => v.spot_id).filter(Boolean));
   const stat = (n, label) => h('div', { class: 'stat' }, h('strong', {}, n), h('span', {}, label));
   const goSession = (list) => {
-    S.filters = { surfer: email, spot: '', board: '', dir: '' };
+    S.filters = { surfer: '', spot: '', board: '', dir: '' };
     S.scrollTo = 's-' + sessionKey(list[0]).replace(/[^a-z0-9]/gi, '');
-    location.hash = '#/';
+    if (email === S.me.email) location.hash = '#/';
+    else { S.friendsScope = email; location.hash = '#/amigos'; }
   };
   root.replaceChildren(nav(isMe ? 'nav_profile' : ''), h('main', { class: 'wrap person' },
     h('section', { class: 'person-head' },

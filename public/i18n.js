@@ -254,6 +254,28 @@ export const dict = {
 };
 
 let lang = 'es';
+
+Object.assign(dict.es, {
+  tl_friends: 'Amigos', manage_friends: 'Invitaciones y amigos', requests_title: 'Solicitudes de amistad', accept: 'Aceptar', decline: 'Rechazar',
+  my_friends: 'Tus amigos', suggestions_title: 'Personas que quizás conozcas', mutual_1: '1 amigo en común', mutual_n: '{n} amigos en común',
+  send_request: 'Agregar', request_sent: 'Solicitud enviada', cancel_request: 'Cancelar solicitud', no_suggestions: 'Por ahora no hay más personas para sugerir.',
+  n_friend_request: 'quiere ser tu amigo en el club.', n_friend_accepted: 'aceptó tu solicitud de amistad.', friend_added: 'Ahora son amigos.',
+  no_friends_yet: 'Aún no tienes amigos en el club. Invita a alguien o agrega a una de las sugerencias.', friends_empty: 'Tus amigos aún no tienen videos.',
+});
+Object.assign(dict.en, {
+  tl_friends: 'Friends', manage_friends: 'Invites & friends', requests_title: 'Friend requests', accept: 'Accept', decline: 'Decline',
+  my_friends: 'Your friends', suggestions_title: 'People you may know', mutual_1: '1 mutual friend', mutual_n: '{n} mutual friends',
+  send_request: 'Add', request_sent: 'Request sent', cancel_request: 'Cancel request', no_suggestions: 'No more people to suggest for now.',
+  n_friend_request: 'wants to be your friend in the club.', n_friend_accepted: 'accepted your friend request.', friend_added: 'You are now friends.',
+  no_friends_yet: 'You have no friends in the club yet. Invite someone or add one of the suggestions.', friends_empty: 'Your friends have no videos yet.',
+});
+Object.assign(dict.pt, {
+  tl_friends: 'Amigos', manage_friends: 'Convites e amigos', requests_title: 'Pedidos de amizade', accept: 'Aceitar', decline: 'Recusar',
+  my_friends: 'Seus amigos', suggestions_title: 'Pessoas que talvez você conheça', mutual_1: '1 amigo em comum', mutual_n: '{n} amigos em comum',
+  send_request: 'Adicionar', request_sent: 'Pedido enviado', cancel_request: 'Cancelar pedido', no_suggestions: 'Por enquanto não há mais pessoas para sugerir.',
+  n_friend_request: 'quer ser seu amigo no clube.', n_friend_accepted: 'aceitou seu pedido de amizade.', friend_added: 'Agora vocês são amigos.',
+  no_friends_yet: 'Você ainda não tem amigos no clube. Convide alguém ou adicione uma das sugestões.', friends_empty: 'Seus amigos ainda não têm vídeos.',
+});
 export const setLang = (l) => { lang = dict[l] ? l : 'es'; document.documentElement.lang = lang; };
 export const getLang = () => lang;
 export const t = (k) => dict[lang][k] ?? dict.es[k] ?? k;

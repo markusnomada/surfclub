@@ -682,3 +682,21 @@ h3 { color: var(--text-2); }
 .brand .logo { width: 40px; height: 40px; }
 .tagline { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-family: var(--serif); font-style: italic; font-size: 1.3rem; color: var(--text-2); white-space: nowrap; pointer-events: none; }
 @media (min-width: 721px) and (max-width: 1020px) { .tagline { display: none; } }
+
+/* amigos: desplegable sobre la línea de tiempo */
+.friends-panel { padding: 0; margin-bottom: 14px; overflow: hidden; }
+.friends-panel > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 14px 18px; cursor: pointer; font-weight: 600; }
+.friends-panel > summary::-webkit-details-marker { display: none; }
+.friends-panel > summary::after { content: ""; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: -4px 4px 0 6px; transition: transform .2s; }
+.friends-panel[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.fp-badge { background: var(--coral); color: #fff; border-radius: 999px; font-size: .75rem; padding: 2px 8px; }
+.fp-body { padding: 0 18px 18px; display: grid; gap: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.fp-body h3 { margin: 0 0 8px; }
+.fp-body .invite-card { box-shadow: none; border: 1px solid var(--line); margin: 0; }
+.fp-body .friend { padding: 12px 0; border-top: 1px solid var(--line); }
+.fp-body .friend:first-of-type { border-top: 0; }
+.fp-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.fp-sugg { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.fp-card { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 14px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.fp-card strong { font-size: .95rem; }
+.ni-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
