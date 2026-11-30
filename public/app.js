@@ -197,7 +197,7 @@ function nav(active) {
     key === 'nav_profile' ? avatar(S.me, 26) : icon(ic, 21), h('span', {}, t(key)));
   return h('div', { class: 'chrome' },
     h('header', { class: 'top' },
-      h('a', { href: '#/', class: 'brand' }, icon('waves', 22, 'mark'), h('span', {}, t('brand'))),
+      h('a', { href: '#/', class: 'brand' }, h('span', { class: 'logo', role: 'img', 'aria-label': 'Meleko' }), h('span', {}, t('brand'))),
       h('nav', { class: 'topnav' }, items.slice(0, 3).map(link)),
       bell(),
       h('a', { href: '#/perfil', class: 'me-link' + (active === 'nav_profile' ? ' active' : ''), title: t('nav_profile') }, avatar(S.me, 30))),
@@ -1280,7 +1280,7 @@ function inviteCard() {
 // ================= pantallas públicas: aceptar invitación y nueva clave =================
 function publicShell(...kids) {
   setLang(['es', 'en', 'pt'].includes((navigator.language || 'es').slice(0, 2)) ? (navigator.language || 'es').slice(0, 2) : 'es');
-  $app().replaceChildren(h('main', { class: 'login' }, h('div', { class: 'card login-card' }, h('div', { class: 'login-mark' }, '≈'), ...kids)));
+  $app().replaceChildren(h('main', { class: 'login' }, h('div', { class: 'card login-card' }, h('div', { class: 'login-mark logo', role: 'img', 'aria-label': 'Meleko' }), ...kids)));
 }
 async function signupScreen(tk) {
   setLang('es');
@@ -1416,7 +1416,7 @@ function loginScreen() {
       try { await api('login', { method: 'POST', body: { username: u.value, password: p.value } }); await boot(); route(); }
       catch { msg.textContent = t('bad_login'); }
     } },
-      h('div', { class: 'login-mark' }, '≈'), h('h1', {}, t('login_title')),
+      h('div', { class: 'login-mark logo', role: 'img', 'aria-label': 'Meleko' }), h('h1', {}, t('login_title')),
       h('label', { class: 'field' }, h('span', {}, t('email_or_user')), u),
       h('label', { class: 'field' }, h('span', {}, t('password')), p),
       msg, h('button', { class: 'btn big' }, t('enter')),
